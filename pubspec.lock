@@ -1009,10 +1009,10 @@ packages:
     dependency: "direct main"
     description:
       name: gist_chatbot_flutter
-      sha256: "3423e94d9c34df70ce4b96a211ea5fe71b5ddfe4df1ab6cfd181f10b6e06353a"
+      sha256: "903fc0db3cf9ef504f3b3bd581cc735b299cb22f0cbcd5f2df4f90c9ef4ca51a"
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.0"
+    version: "1.0.1"
   glob:
     dependency: transitive
     description:
