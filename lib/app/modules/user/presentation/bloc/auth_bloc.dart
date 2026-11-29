@@ -37,7 +37,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           AnalyticsEvent.profileLogin(event.source),
         );
       } catch (e) {
-        emit(_Error(e.toString(), statusCode: e.statusCode));
+        emit(_Error(e.toString()));
       }
     }, transformer: droppable());
     on<_Logout>((event, emit) async {
