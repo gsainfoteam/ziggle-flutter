@@ -9,6 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:ziggle/app/app.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/user/domain/repositories/language_setting_repository.dart';
 import 'package:ziggle/app/values/fonts.dart';
 import 'package:ziggle/app_bloc_observer.dart';
 import 'package:ziggle/firebase_options.dart';
@@ -46,7 +47,10 @@ Future<void> _initHive() async {
 }
 
 Future<void> _initLocale() async {
-  final locale = await LocaleSettings.useDeviceLocale();
+  final saved = await sl<LanguageSettingRepository>().getLanguage();
+  final locale = saved != null
+      ? AppLocale.values.byName(saved.name)
+      : await LocaleSettings.useDeviceLocale();
   LocaleSettings.setPluralResolver(
     locale: AppLocale.ko,
     cardinalResolver: (n, {few, many, one, other, two, zero}) =>
