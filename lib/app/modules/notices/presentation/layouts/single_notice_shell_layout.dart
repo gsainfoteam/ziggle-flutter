@@ -34,7 +34,7 @@ class SingleNoticeShellLayout extends StatelessWidget {
         ..add(NoticeEvent.load(notice)),
       child: BlocListener<NoticeBloc, NoticeState>(
         listener: (context, state) => state.mapOrNull(
-          error: (error) => context.showToast(error.message),
+          error: (error) => context.showToast(error.message, statusCode: error.statusCode),
         ),
         child: BlocBuilder<NoticeBloc, NoticeState>(builder: (context, state) {
           if (state.entity == null) {

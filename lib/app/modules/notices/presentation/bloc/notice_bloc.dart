@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -30,7 +31,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
           _Loaded(await _repository.getNotice(event.entity.id, isViewed: true)),
         );
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_SendNotification>((event, emit) async {
@@ -44,7 +45,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         final entity = await _repository.sendNotification(state.entity!.id);
         emit(_Loaded(entity));
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_Delete>((event, emit) async {
@@ -58,7 +59,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         await _repository.deleteNotice(state.entity!.id);
         emit(const _Deleted());
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_AddReaction>((event, emit) async {
@@ -68,7 +69,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         await _repository.addReaction(state.entity!.id, event.reaction.emoji);
         emit(_Loaded(await _repository.getNotice(state.entity!.id)));
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_RemoveReaction>((event, emit) async {
@@ -81,7 +82,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         );
         emit(_Loaded(await _repository.getNotice(state.entity!.id)));
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_GetFull>((event, emit) async {
@@ -94,7 +95,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         );
         emit(_Loaded(notice));
       } catch (e) {
-        emit(NoticeState.error(e.toString()));
+        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
   }
@@ -118,7 +119,7 @@ sealed class NoticeState with _$NoticeState {
   const factory NoticeState.loaded(NoticeEntity entity) = _Loaded;
   const factory NoticeState.loading(NoticeEntity entity) = _Loading;
   const factory NoticeState.deleted() = _Deleted;
-  const factory NoticeState.error(String message) = _Error;
+  const factory NoticeState.error(String message, {int? statusCode}) = _Error;
 
   NoticeEntity? get entity => mapOrNull(loaded: (state) => state.entity);
   bool get isLoaded => this is _Loaded;

@@ -73,7 +73,7 @@ class _WriteAdditionalNoticePageState extends State<WriteAdditionalNoticePage>
     return BlocListener<NoticeBloc, NoticeState>(
       listener: (context, state) {
         state.mapOrNull(
-          error: (error) => context.showToast(error.message),
+          error: (error) => context.showToast(error.message, statusCode: error.statusCode),
         );
       },
       child: Scaffold(

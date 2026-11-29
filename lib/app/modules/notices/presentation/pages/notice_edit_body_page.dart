@@ -53,7 +53,7 @@ class _NoticeEditBodyPageState extends State<NoticeEditBodyPage>
       create: (_) => sl<AiBloc>(),
       child: BlocListener<AiBloc, AiState>(
         listener: (context, state) => state.mapOrNull(
-          error: (error) => context.showToast(error.message),
+          error: (error) => context.showToast(error.message, statusCode: error.statusCode),
         ),
         child: _Layout(showEnglish: widget.showEnglish),
       ),
@@ -328,7 +328,7 @@ class _LayoutState extends State<_Layout> with SingleTickerProviderStateMixin {
             const AnalyticsEvent.noticeEditBodyUseAiTranslation());
         return _englishBodyController.html = result.body;
       },
-      error: (error) => context.showToast(error.message),
+      error: (error) => context.showToast(error.message, statusCode: error.statusCode),
     );
   }
 

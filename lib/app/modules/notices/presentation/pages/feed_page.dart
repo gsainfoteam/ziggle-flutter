@@ -58,7 +58,7 @@ class _FeedPageState extends State<FeedPage>
           ..add(const NoticeListEvent.load(NoticeType.all)),
         child: BlocListener<NoticeListBloc, NoticeListState>(
           listener: (context, state) => state.mapOrNull(
-            error: (error) => context.showToast(error.message),
+            error: (error) => context.showToast(error.message, statusCode: error.statusCode),
           ),
           child: const ListLayout(
             noticeType: NoticeType.all,

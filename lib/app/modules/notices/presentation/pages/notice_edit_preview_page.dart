@@ -48,7 +48,7 @@ class _NoticeEditPreviewPageState extends State<NoticeEditPreviewPage>
           return BlocListener<NoticeBloc, NoticeState>(
             listener: (context, state) {
               state.mapOrNull(
-                error: (error) => context.showToast(error.message),
+                error: (error) => context.showToast(error.message, statusCode: error.statusCode),
               );
             },
             child: NoticeRenderer(

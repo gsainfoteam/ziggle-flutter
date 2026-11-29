@@ -92,7 +92,8 @@ class _Providers extends StatelessWidget {
         listeners: [
           BlocListener<AuthBloc, AuthState>(
             listener: (context, state) => state.whenOrNull(
-              error: (message) => context.showToast(message),
+              error: (message, statusCode) =>
+                  context.showToast(message, statusCode: statusCode),
             ),
           ),
           BlocListener<UserBloc, UserState>(
