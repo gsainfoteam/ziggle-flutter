@@ -144,6 +144,7 @@ class _NoticeBodyState extends State<NoticeBody> {
                   #content {
                     overflow-x: hidden;
                     overflow-y: auto;
+                    overflow-wrap: anywhere;
                   }
                   #content *[style*="width"] {
                     width: auto !important;
