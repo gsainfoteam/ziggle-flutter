@@ -27,7 +27,7 @@ class _NoticeEditShellLayoutState extends State<NoticeEditShellLayout> {
       create: (_) => sl<NoticeWriteBloc>(),
       child: BlocListener<NoticeBloc, NoticeState>(
         listener: (context, state) => state.mapOrNull(
-          error: (error) => context.showToast(error.message),
+          error: (error) => context.showToast(error.message, statusCode: error.statusCode),
         ),
         child: const AutoRouter(),
       ),

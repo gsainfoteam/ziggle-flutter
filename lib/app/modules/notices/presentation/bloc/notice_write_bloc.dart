@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_group_entity.dart';
@@ -26,7 +27,13 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
         emit(_Draft(draft ?? NoticeWriteDraftEntity()));
       } catch (e) {
         await _draftSaveRepository.deleteDraft().catchError((_) {});
-        emit(_Error(NoticeWriteDraftEntity(), e.toString()));
+        emit(
+          _Error(
+            NoticeWriteDraftEntity(),
+            e.toString(),
+            statusCode: e.statusCode,
+          ),
+        );
         emit(_Draft());
       }
     });
@@ -138,7 +145,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           emit(_Done(state.draft, notice));
         }
       } catch (e) {
-        emit(_Error(state.draft, e.toString()));
+        emit(_Error(state.draft, e.toString(), statusCode: e.statusCode));
       }
     });
     on<_Save>((event, emit) async {
@@ -193,8 +200,9 @@ sealed class NoticeWriteState with _$NoticeWriteState {
   const factory NoticeWriteState.saved(NoticeWriteDraftEntity draft) = _Saved;
   const factory NoticeWriteState.error(
     NoticeWriteDraftEntity draft,
-    String error,
-  ) = _Error;
+    String error, {
+    int? statusCode,
+  }) = _Error;
 
   bool get isReady => this is! _Initial;
   bool get hasResult => this is _Done || this is _Error || this is _Saved;

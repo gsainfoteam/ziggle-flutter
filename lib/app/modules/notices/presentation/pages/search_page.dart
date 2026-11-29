@@ -43,7 +43,7 @@ class _SearchPageState extends State<SearchPage>
       create: (_) => sl<NoticeListBloc>(),
       child: BlocListener<NoticeListBloc, NoticeListState>(
         listener: (context, state) =>
-            state.mapOrNull(error: (error) => context.showToast(error.message)),
+            state.mapOrNull(error: (error) => context.showToast(error.message, statusCode: error.statusCode)),
         child: const _Layout(),
       ),
     );

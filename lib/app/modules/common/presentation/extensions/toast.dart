@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 
 extension BuildContextX on BuildContext {
-  void showToast(String message) {
-    if (message.contains('status code of 401')) return;
+  void showToast(String message, {int? statusCode}) {
+    if (statusCode == 401) return;
     ScaffoldMessenger.of(this)
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 }

@@ -63,7 +63,7 @@ class _LayoutState extends State<_Layout> {
         context.router.popUntilRouteWithName(NoticeWriteBodyRoute.name);
         context.replaceRoute(SingleNoticeShellRoute(notice: state.notice));
       },
-      error: (state) => context.showToast(state.error),
+      error: (state) => context.showToast(state.error, statusCode: state.statusCode),
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/reactive.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
@@ -35,7 +36,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           emit(const _Initial());
         }
       } catch (e) {
-        emit(_Error(e.toString()));
+        emit(_Error(e.toString(), statusCode: e.statusCode));
       }
     }, transformer: makeEventThrottler());
     on<_Refresh>((event, emit) async {
@@ -48,7 +49,14 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         );
         emit(_Loaded(notices: notices.list, total: notices.total));
       } catch (e) {
-        emit(_Error(e.toString(), state.notices, state.total));
+        emit(
+          _Error(
+            e.toString(),
+            notices: state.notices,
+            total: state.total,
+            statusCode: e.statusCode,
+          ),
+        );
       }
     });
     on<_LoadMore>((event, emit) async {
@@ -69,7 +77,13 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           ),
         );
       } catch (e) {
-        emit(NoticeListState.error(e.toString(), state.notices));
+        emit(
+          NoticeListState.error(
+            e.toString(),
+            notices: state.notices,
+            statusCode: e.statusCode,
+          ),
+        );
       }
     });
     on<_AddLike>((event, emit) async {
@@ -88,7 +102,13 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         notices[index] = notices[index].copyWith(reactions: result.reactions);
         emit(_Loaded(notices: notices, total: state.total));
       } catch (e) {
-        emit(NoticeListState.error(e.toString(), state.notices));
+        emit(
+          NoticeListState.error(
+            e.toString(),
+            notices: state.notices,
+            statusCode: e.statusCode,
+          ),
+        );
       }
     });
     on<_RemoveLike>((event, emit) async {
@@ -107,7 +127,13 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         notices[index] = notices[index].copyWith(reactions: result.reactions);
         emit(_Loaded(notices: notices, total: state.total));
       } catch (e) {
-        emit(NoticeListState.error(e.toString(), state.notices));
+        emit(
+          NoticeListState.error(
+            e.toString(),
+            notices: state.notices,
+            statusCode: e.statusCode,
+          ),
+        );
       }
     });
   }
@@ -158,10 +184,11 @@ sealed class NoticeListState with _$NoticeListState {
     required int total,
   }) = _Loaded;
   const factory NoticeListState.error(
-    String message, [
+    String message, {
     @Default([]) List<NoticeEntity> notices,
     @Default(0) int total,
-  ]) = _Error;
+    int? statusCode,
+  }) = _Error;
 
   bool get isLoading => this is _Loading;
   bool get showLoading => isLoading && notices.isEmpty;

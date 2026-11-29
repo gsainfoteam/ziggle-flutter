@@ -58,7 +58,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
       done: (state) {
         context.maybePop();
       },
-      error: (state) => context.showToast(state.error),
+      error: (state) => context.showToast(state.error, statusCode: state.statusCode),
     );
   }
 

@@ -46,7 +46,7 @@ class _ListPageState extends State<ListPage>
             sl<NoticeListBloc>()..add(NoticeListEvent.load(widget.type)),
         child: BlocListener<NoticeListBloc, NoticeListState>(
           listener: (context, state) => state.mapOrNull(
-            error: (error) => context.showToast(error.message),
+            error: (error) => context.showToast(error.message, statusCode: error.statusCode),
           ),
           child: ListLayout(
             noticeType: widget.type,

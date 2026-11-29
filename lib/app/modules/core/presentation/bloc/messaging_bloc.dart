@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/messaging_repository.dart';
 
 part 'messaging_bloc.freezed.dart';
@@ -16,7 +17,7 @@ class MessagingBloc extends Bloc<MessagingEvent, MessagingState> {
         await _repository.init();
         emit(const _Loaded());
       } catch (e) {
-        emit(_Error(e.toString()));
+        emit(_Error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_Refresh>((event, emit) async {
@@ -24,7 +25,7 @@ class MessagingBloc extends Bloc<MessagingEvent, MessagingState> {
       try {
         await _repository.refresh();
       } catch (e) {
-        emit(_Error(e.toString()));
+        emit(_Error(e.toString(), statusCode: e.statusCode));
       }
       emit(const _Loaded());
     });
@@ -42,5 +43,6 @@ sealed class MessagingState with _$MessagingState {
   const factory MessagingState.initial() = _Initial;
   const factory MessagingState.loading() = _Loading;
   const factory MessagingState.loaded() = _Loaded;
-  const factory MessagingState.error(String message) = _Error;
+  const factory MessagingState.error(String message, {int? statusCode}) =
+      _Error;
 }
