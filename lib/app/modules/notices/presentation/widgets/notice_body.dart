@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
+import 'package:ziggle/app/modules/notices/presentation/functions/linkify_html.dart';
 import 'package:ziggle/app/values/palette.dart';
 
 class NoticeBody extends StatefulWidget {
@@ -175,5 +176,6 @@ class _NoticeBodyState extends State<NoticeBody> {
     );
   }
 
-  String get _body => widget.body.replaceAll('src="//', 'src="https://');
+  String get _body =>
+      linkifyHtml(widget.body.replaceAll('src="//', 'src="https://'));
 }
