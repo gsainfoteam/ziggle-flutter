@@ -4,7 +4,7 @@ import 'package:html/parser.dart' as html_parser;
 // Chars that end a URL: whitespace, markup quotes and Hangul (U+3131-318E,
 // U+AC00-D7A3), so `https://a.com/x에서` links only `https://a.com/x`.
 const _stop = r'\s<>"\u3131-\u318E\uAC00-\uD7A3';
-final _hasUrl = RegExp(r'[a-z0-9]\.[a-z]', caseSensitive: false);
+final _hasUrl = RegExp(r'https?://|[a-z0-9]\.[a-z]', caseSensitive: false);
 final _urlPattern = RegExp(
   '(?<![\\w@./:-])'
   '(?:'
@@ -153,8 +153,10 @@ String _trimTrailing(String url) {
 
 bool _isLinkable(String url) {
   if (_bareScheme.hasMatch(url)) return false;
-  if (_scheme.hasMatch(url) || url.toLowerCase().startsWith('www.')) {
-    return true;
+  if (_scheme.hasMatch(url)) return true;
+  if (url.toLowerCase().startsWith('www.')) {
+    // `www.user@example.com` is an email address, not a URL.
+    return !url.split(RegExp(r'[/?#]')).first.contains('@');
   }
   final host = url.split(RegExp(r'[:/?#]')).first;
   return _tlds.contains(host.split('.').last.toLowerCase());

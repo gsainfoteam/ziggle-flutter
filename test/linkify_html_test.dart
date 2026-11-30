@@ -57,8 +57,20 @@ void main() {
   });
 
   test('skips non-http(s) schemes and emails', () {
-    for (final t in ['ftp://a.com/x', 'mailto:a@b.com', 'me@a.com']) {
+    for (final t in [
+      'ftp://a.com/x',
+      'mailto:a@b.com',
+      'me@a.com',
+      'www.user@example.com',
+    ]) {
       expect(linkifyHtml('<p>$t</p>'), '<p>$t</p>');
     }
+  });
+
+  test('links IP address URLs on their own', () {
+    expect(
+      linkifyHtml('<p>https://1.1.1.1/</p>'),
+      '<p><a href="https://1.1.1.1/">https://1.1.1.1/</a></p>',
+    );
   });
 }
