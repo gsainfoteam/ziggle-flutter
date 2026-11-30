@@ -38,4 +38,27 @@ void main() {
   test('no URL returns input as is', () {
     expect(linkifyHtml('<p>hello</p>'), '<p>hello</p>');
   });
+
+  test('keeps balanced parentheses', () {
+    expect(
+      linkifyHtml('<p>(https://a.com/x(y))</p>'),
+      '<p>(<a href="https://a.com/x(y)">https://a.com/x(y)</a>)</p>',
+    );
+  });
+
+  test('links scheme-less domains only with a valid TLD', () {
+    expect(
+      linkifyHtml('<p>naver.com/a</p>'),
+      '<p><a href="https://naver.com/a">naver.com/a</a></p>',
+    );
+    for (final t in ['file.txt', 'v1.2', '3.14']) {
+      expect(linkifyHtml('<p>$t</p>'), '<p>$t</p>');
+    }
+  });
+
+  test('skips non-http(s) schemes and emails', () {
+    for (final t in ['ftp://a.com/x', 'mailto:a@b.com', 'me@a.com']) {
+      expect(linkifyHtml('<p>$t</p>'), '<p>$t</p>');
+    }
+  });
 }
