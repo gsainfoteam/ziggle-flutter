@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/notices/presentation/functions/linkify_html.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_viewer.dart';
 import 'package:ziggle/app/values/palette.dart';
 
 class NoticeBody extends StatefulWidget {
@@ -114,6 +116,17 @@ class _NoticeBodyState extends State<NoticeBody> {
               if (!_completer.isCompleted) _completer.complete();
             },
           );
+          controller.addJavaScriptHandler(
+            handlerName: 'ImageTap',
+            callback: (arguments) {
+              if (!mounted) return;
+              final src = arguments.first as String;
+              NoticeImageViewer.show(
+                context,
+                images: [CachedNetworkImageProvider(src)],
+              );
+            },
+          );
         },
         initialUserScripts: UnmodifiableListView([
           UserScript(
@@ -122,6 +135,17 @@ class _NoticeBodyState extends State<NoticeBody> {
                 window.flutter_inappwebview.callHandler('Resize', content.offsetHeight)
               );
               resizeObserver.observe(content);
+
+              // 본문 이미지를 탭하면 앱의 전체 화면 뷰어로 연다. 링크로 감싼
+              // 이미지는 링크를 그대로 따른다.
+              content.addEventListener('click', (event) => {
+                const img = event.target.closest('img');
+                if (!img || img.closest('a')) return;
+                const src = img.currentSrc || img.src;
+                if (!/^https?:/.test(src)) return;
+                event.preventDefault();
+                window.flutter_inappwebview.callHandler('ImageTap', src);
+              });
             ''',
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
           ),
