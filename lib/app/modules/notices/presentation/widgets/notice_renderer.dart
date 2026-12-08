@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -13,12 +14,14 @@ import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_content_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_document_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_viewer.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/tag.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -437,6 +440,17 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                                     padding: const EdgeInsets.only(bottom: 3.0),
                                     child: TextButton(
                                       onPressed: () async {
+                                        if (doc.isImage) {
+                                          await NoticeImageViewer.show(
+                                            context,
+                                            images: [
+                                              CachedNetworkImageProvider(
+                                                doc.url,
+                                              ),
+                                            ],
+                                          );
+                                          return;
+                                        }
                                         await launchUrlString(doc.url);
                                       },
                                       style: TextButton.styleFrom(
@@ -482,9 +496,19 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                 ),
                 child: ClipRRect(
                   borderRadius: const BorderRadius.all(Radius.circular(10)),
-                  child: Image(
-                    image: widget.notice.images[index],
-                    fit: BoxFit.contain,
+                  child: GestureDetector(
+                    onTap: () => NoticeImageViewer.show(
+                      context,
+                      images: widget.notice.images,
+                      initialIndex: index,
+                    ),
+                    child: Hero(
+                      tag: NoticeImageHeroTag(widget.notice.images[index]),
+                      child: Image(
+                        image: widget.notice.images[index],
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
                 ),
               ),
