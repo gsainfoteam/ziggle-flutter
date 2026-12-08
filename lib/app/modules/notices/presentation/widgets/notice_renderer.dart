@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
@@ -48,19 +49,41 @@ class NoticeRenderer extends StatefulWidget {
 class _NoticeRendererState extends State<NoticeRenderer> {
   final _controller = ScrollController();
   bool _scrolled = false;
+  Timer? _deadlineTimer;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_scrollHandler);
+    _scheduleDeadlineRebuild();
+  }
+
+  @override
+  void didUpdateWidget(covariant NoticeRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notice.currentDeadline != widget.notice.currentDeadline) {
+      _scheduleDeadlineRebuild();
+    }
   }
 
   @override
   void dispose() {
+    _deadlineTimer?.cancel();
     _controller
       ..removeListener(_scrollHandler)
       ..dispose();
     super.dispose();
+  }
+
+  /// 스크롤할 때만 다시 빌드하므로, 화면을 보는 도중 마감이 지나면 배지 색이
+  /// 그대로 남는다. 마감 시각에 한 번 다시 빌드해서 배지를 마감 색으로 바꾼다.
+  void _scheduleDeadlineRebuild() {
+    _deadlineTimer?.cancel();
+    final remaining = widget.notice.currentDeadline?.difference(DateTime.now());
+    if (remaining == null || remaining.isNegative) return;
+    _deadlineTimer = Timer(remaining, () {
+      if (mounted) setState(() {});
+    });
   }
 
   void _scrollHandler() {
