@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,42 @@ class _Image extends ImageProvider<_Image> {
   Future<_Image> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
 }
+
+/// Hands out each load as a [Completer], so a test decides when each image's
+/// first frame arrives.
+class _ControlledImage extends ImageProvider<_ControlledImage> {
+  final loads = <Completer<ImageInfo>>[];
+
+  @override
+  Future<_ControlledImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _ControlledImage key,
+    ImageDecoderCallback decode,
+  ) {
+    final load = Completer<ImageInfo>();
+    loads.add(load);
+    return OneFrameImageStreamCompleter(load.future);
+  }
+}
+
+/// The provider of each image that has painted a frame.
+Iterable<ImageProvider> _paintedImages(WidgetTester tester) => find
+    .byType(RawImage)
+    .evaluate()
+    .where((raw) => (raw.widget as RawImage).image != null)
+    .map((raw) {
+      late ImageProvider provider;
+      raw.visitAncestorElements((ancestor) {
+        final widget = ancestor.widget;
+        if (widget is! Image) return true;
+        provider = widget.image;
+        return false;
+      });
+      return provider;
+    });
 
 void main() {
   testWidgets('decodes notice images at the screen width in pixels', (
@@ -63,4 +101,50 @@ void main() {
     expect(keys, hasLength(2));
     expect(keys.first, keys.last);
   });
+
+  testWidgets(
+    'the viewer shows the preview until the original has its first frame',
+    (tester) async {
+      final original = _ControlledImage();
+      final previewFrame = (await tester.runAsync(
+        () => createTestImage(width: 4, height: 4),
+      ))!;
+      final originalFrame = (await tester.runAsync(
+        () => createTestImage(width: 8, height: 8),
+      ))!;
+
+      // The detail page has already decoded the preview.
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      final precached = precacheImage(
+        noticeImagePreview(context, original),
+        context,
+      );
+      original.loads.single.complete(ImageInfo(image: previewFrame));
+      await tester.runAsync(() => precached);
+
+      await tester.pumpWidget(
+        MaterialApp(home: NoticeImageViewer(images: [original])),
+      );
+      await tester.pump();
+
+      expect(original.loads, hasLength(2));
+      expect(_paintedImages(tester).single, isA<ResizeImage>());
+
+      original.loads.last.complete(ImageInfo(image: originalFrame));
+      await tester.pump();
+      await tester.pump();
+
+      expect(_paintedImages(tester).single, same(original));
+    },
+  );
 }
