@@ -63,9 +63,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
   }
 
   void _scrollHandler() {
-    setState(() {
-      _scrolled = _controller.offset > 20;
-    });
+    // 스크롤 이벤트는 매 프레임 오므로, 값이 바뀔 때만 다시 빌드한다.
+    final scrolled = _controller.offset > 20;
+    if (scrolled == _scrolled) return;
+    setState(() => _scrolled = scrolled);
   }
 
   @override
@@ -505,7 +506,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                     child: Hero(
                       tag: NoticeImageHeroTag(widget.notice.images[index]),
                       child: Image(
-                        image: widget.notice.images[index],
+                        image: noticeImagePreview(
+                          context,
+                          widget.notice.images[index],
+                        ),
                         fit: BoxFit.contain,
                       ),
                     ),
