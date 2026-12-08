@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/confirm.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/date_format_transform.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/sliver_pinned_box_adapter.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
@@ -71,6 +72,14 @@ class _NoticeRendererState extends State<NoticeRenderer> {
 
   @override
   Widget build(BuildContext context) {
+    // 본문 WebView도 Android의 stretch 오버스크롤에 함께 늘어나도록 한다.
+    return ScrollConfiguration(
+      behavior: const PlatformViewStretchScrollBehavior(),
+      child: _buildScrollView(context),
+    );
+  }
+
+  Widget _buildScrollView(BuildContext context) {
     return NestedScrollView(
       controller: _controller,
       headerSliverBuilder: (context, innerBoxIsScrolled) => [
