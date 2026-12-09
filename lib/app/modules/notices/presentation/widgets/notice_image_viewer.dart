@@ -16,6 +16,22 @@ class NoticeImageHeroTag {
   int get hashCode => image.hashCode;
 }
 
+/// [image]를 화면 너비에 맞는 해상도로만 디코딩하는 provider.
+///
+/// 공지 사진은 보통 수천 px이라서 원본으로 디코딩하면 이미지 하나가 수십 MB를
+/// 차지하고, 상세 화면을 스크롤할 때마다 큰 텍스처를 줄여 그려야 한다. 상세
+/// 화면은 이 크기로 그리고, 원본은 뷰어에서 확대할 때만 디코딩한다. 뷰어도
+/// 원본이 준비될 때까지 같은 크기의 이미지를 보여 주므로, 두 곳이 같은 캐시
+/// 항목을 쓰도록 크기를 화면 너비 하나로 맞춘다.
+ImageProvider noticeImagePreview(BuildContext context, ImageProvider image) =>
+    ResizeImage(
+      image,
+      width:
+          (MediaQuery.sizeOf(context).width *
+                  MediaQuery.devicePixelRatioOf(context))
+              .ceil(),
+    );
+
 /// Shows notice images full screen, where they can be zoomed with two
 /// fingers or a double tap and swiped through left and right. Dragging an
 /// image that is not zoomed up or down closes the viewer.
@@ -275,16 +291,31 @@ class _ZoomableImageState extends State<_ZoomableImage>
             child: Image(
               image: widget.image,
               fit: BoxFit.contain,
+              // 원본을 디코딩하는 동안에는 상세 화면이 이미 디코딩해 둔 작은
+              // 이미지를 보여 준다. 그래야 Hero 전환 중에 이미지가 비지 않는다.
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                if (frame != null) return child;
+                return Image(
+                  image: noticeImagePreview(context, widget.image),
+                  fit: BoxFit.contain,
+                );
+              },
               loadingBuilder: (context, child, progress) {
                 if (progress == null) return child;
                 final total = progress.expectedTotalBytes;
-                return Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    value: total == null
-                        ? null
-                        : progress.cumulativeBytesLoaded / total,
-                  ),
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child,
+                    Center(
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        value: total == null
+                            ? null
+                            : progress.cumulativeBytesLoaded / total,
+                      ),
+                    ),
+                  ],
                 );
               },
               errorBuilder: (context, error, stackTrace) => const Center(

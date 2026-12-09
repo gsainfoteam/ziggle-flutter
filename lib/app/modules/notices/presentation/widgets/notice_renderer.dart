@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
@@ -8,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/confirm.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/date_format_transform.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/sliver_pinned_box_adapter.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
@@ -47,29 +49,60 @@ class NoticeRenderer extends StatefulWidget {
 class _NoticeRendererState extends State<NoticeRenderer> {
   final _controller = ScrollController();
   bool _scrolled = false;
+  Timer? _deadlineTimer;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_scrollHandler);
+    _scheduleDeadlineRebuild();
+  }
+
+  @override
+  void didUpdateWidget(covariant NoticeRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notice.currentDeadline != widget.notice.currentDeadline) {
+      _scheduleDeadlineRebuild();
+    }
   }
 
   @override
   void dispose() {
+    _deadlineTimer?.cancel();
     _controller
       ..removeListener(_scrollHandler)
       ..dispose();
     super.dispose();
   }
 
-  void _scrollHandler() {
-    setState(() {
-      _scrolled = _controller.offset > 20;
+  /// 스크롤할 때만 다시 빌드하므로, 화면을 보는 도중 마감이 지나면 배지 색이
+  /// 그대로 남는다. 마감 시각에 한 번 다시 빌드해서 배지를 마감 색으로 바꾼다.
+  void _scheduleDeadlineRebuild() {
+    _deadlineTimer?.cancel();
+    final remaining = widget.notice.currentDeadline?.difference(DateTime.now());
+    if (remaining == null || remaining.isNegative) return;
+    _deadlineTimer = Timer(remaining, () {
+      if (mounted) setState(() {});
     });
+  }
+
+  void _scrollHandler() {
+    // 스크롤 이벤트는 매 프레임 오므로, 값이 바뀔 때만 다시 빌드한다.
+    final scrolled = _controller.offset > 20;
+    if (scrolled == _scrolled) return;
+    setState(() => _scrolled = scrolled);
   }
 
   @override
   Widget build(BuildContext context) {
+    // 본문 WebView도 Android의 stretch 오버스크롤에 함께 늘어나도록 한다.
+    return ScrollConfiguration(
+      behavior: const PlatformViewStretchScrollBehavior(),
+      child: _buildScrollView(context),
+    );
+  }
+
+  Widget _buildScrollView(BuildContext context) {
     return NestedScrollView(
       controller: _controller,
       headerSliverBuilder: (context, innerBoxIsScrolled) => [
@@ -505,7 +538,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                     child: Hero(
                       tag: NoticeImageHeroTag(widget.notice.images[index]),
                       child: Image(
-                        image: widget.notice.images[index],
+                        image: noticeImagePreview(
+                          context,
+                          widget.notice.images[index],
+                        ),
                         fit: BoxFit.contain,
                       ),
                     ),
