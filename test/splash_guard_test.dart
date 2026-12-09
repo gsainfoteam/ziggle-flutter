@@ -41,6 +41,9 @@ class _UserRepository implements UserRepository {
 class _UserBloc extends UserBloc {
   _UserBloc() : super(_UserRepository(), MockAnalyticsRepository());
   void changeUser(UserEntity? user) => emit(UserState.done(user));
+
+  /// What the repository reports after sign-out.
+  void signOut() => emit(const UserState.done(null));
 }
 
 class _LinkRepository implements LinkRepository {
@@ -210,6 +213,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(stack(router), [LoginRoute.name]);
+  });
+
+  testWidgets('a consented user who signs in never sees the consent screen', (
+    tester,
+  ) async {
+    final router = await launch(tester);
+    await tester.pump(AppRouter.splashMinimum);
+    auth.set(const AuthState.unauthenticated());
+    user.signOut();
+    await tester.pumpAndSettle();
+    expect(stack(router), [LoginRoute.name]);
+
+    // #747: sign-in finishes before the profile request does.
+    auth.set(const AuthState.authenticated());
+    await tester.pumpAndSettle();
+    expect(stack(router), isNot(contains(ConsentRoute.name)));
+
+    user.changeUser(_consentedUser);
+    await tester.pumpAndSettle();
+    expect(stack(router), [ZiggleBottomNavigationRoute.name]);
   });
 
   testWidgets('a root link neither brings the splash back nor loops', (
