@@ -72,18 +72,25 @@ appId: me.gistory.ziggle
 - tapOn: "Continue|계속하기"
 
 # Back in the app. A staging account that never agreed to the terms gets the
-# consent screen first.
-- extendedWaitUntil:
-    visible:
-      id: "feed.write|consent.agree"
-    timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: consent.agree
+# consent screen first. Older builds also flash it for accounts that did
+# agree, so it can disappear between the check and the tap: keep checking
+# until the feed shows, and let the tap miss.
+- repeat:
+    times: 20
+    while:
+      notVisible:
+        id: feed.write
     commands:
-      - tapOn:
-          id: consent.agree
+      - runFlow:
+          when:
+            visible:
+              id: consent.agree
+          commands:
+            - tapOn:
+                id: consent.agree
+                optional: true
+      - waitForAnimationToEnd:
+          timeout: 1500
 - extendedWaitUntil:
     visible:
       id: feed.write
