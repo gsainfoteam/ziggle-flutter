@@ -102,6 +102,8 @@ class _Layout extends StatelessWidget {
                           loading: state.maybeWhen(
                             orElse: () => false,
                             loading: () => true,
+                            // 로그인 후 프로필을 기다리는 동안에도 다시 누르지 못하게 한다.
+                            authenticated: () => true,
                           ),
                           child: Text(context.t.user.account.login),
                         ),
