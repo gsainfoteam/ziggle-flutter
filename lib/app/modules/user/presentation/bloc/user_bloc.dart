@@ -20,8 +20,14 @@ class UserBloc extends Bloc<UserEvent, UserState> {
       return emit.forEach(
         _repository.me,
         onData: (data) {
-          _analyticsRepository.logChangeUser(data);
-          return _Done(data);
+          switch (data) {
+            case SignedOut():
+              _analyticsRepository.logChangeUser(null);
+              return const _SignedOut();
+            case Fetched(:final user):
+              _analyticsRepository.logChangeUser(user);
+              return _Done(user);
+          }
         },
         onError: (_, _) => const _Initial(),
       );
@@ -58,13 +64,18 @@ sealed class UserState with _$UserState {
   const UserState._();
 
   const factory UserState.initial() = _Initial;
-  const factory UserState.loading() = _Loading;
+
+  /// 로그아웃했다. 다시 로그인하면 프로필을 조회할 때까지 이 상태로 남는다.
+  const factory UserState.signedOut() = _SignedOut;
+
+  /// 로그인한 상태에서 받은 프로필. 조회에 실패했거나 탈퇴했으면 `null`이다.
   const factory UserState.done(UserEntity? user) = _Done;
 
-  bool get isLoading => whenOrNull(loading: () => true) ?? false;
-
-  /// 서버로부터 프로필 조회 결과를 한 번이라도 받았는지.
-  /// `initial`(아직 모름)과 `done(null)`(미동의)을 구분하기 위해 필요하다.
+  /// 지금 로그인한 세션의 프로필 조회 결과를 받았는지.
+  ///
+  /// `signedOut`은 포함하지 않는다. 로그인 직후에는 프로필을 조회하는 동안
+  /// `signedOut`이 남아 있는데, 이것을 조회 결과로 보면 라우터 가드가
+  /// 동의한 유저에게도 동의 화면을 띄운다. (#747)
   bool get isLoaded => this is _Done;
   UserEntity? get user => mapOrNull(done: (e) => e.user);
   bool get isConsent => user?.hasConsented ?? false;

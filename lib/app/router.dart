@@ -59,9 +59,12 @@ class AppRouter extends RootStackRouter {
         return resolver.next(false);
       }
       final userState = sl<UserBloc>().state;
-      // 프로필 조회 결과를 아직 못 받았으면 판단을 미룬다.
+      // 이번 로그인의 프로필 조회 결과를 아직 못 받았으면 판단을 미룬다.
+      // 로그인 직후에는 로그아웃 상태가 남아 있으므로 그것으로 판단하지 않는다.
+      // 이때 로그인 화면은 남겨 둔다. 막으면 재평가가 스택을 비우고, 프로필이
+      // 와도 다시 평가할 화면이 없어서 빈 화면에 멈춘다.
       if (!userState.isLoaded) {
-        return resolver.next(false);
+        return resolver.next(resolver.routeName == LoginRoute.name);
       }
       final user = userState.user;
       final consented = user?.hasConsented ?? false;
@@ -105,8 +108,10 @@ class AppRouter extends RootStackRouter {
       }
     });
     // 로그인 상태와 프로필이 바뀌면 `reevaluateListenable`이 다시 확인한다.
+    // 로그인하지 않았으면 프로필은 필요 없다.
+    final auth = sl<AuthBloc>().state;
     final ready =
-        !sl<AuthBloc>().state.isLoading && sl<UserBloc>().state.isLoaded;
+        !auth.isLoading && (!auth.hasUser || sl<UserBloc>().state.isLoaded);
     if (!ready || !_splashMinimumPassed) return resolver.next(true);
     resolver.next(false);
     _leaveSplash(router);

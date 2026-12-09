@@ -29,7 +29,7 @@ class _AuthBloc extends AuthBloc {
 
 class _UserRepository implements UserRepository {
   @override
-  Stream<UserEntity?> get me => const Stream.empty();
+  Stream<MeResult> get me => const Stream.empty();
   @override
   Future<UserEntity?> refetchMe() async => null;
   @override
@@ -42,8 +42,7 @@ class _UserBloc extends UserBloc {
   _UserBloc() : super(_UserRepository(), MockAnalyticsRepository());
   void changeUser(UserEntity? user) => emit(UserState.done(user));
 
-  /// What the repository reports after sign-out.
-  void signOut() => emit(const UserState.done(null));
+  void signOut() => emit(const UserState.signedOut());
 }
 
 class _LinkRepository implements LinkRepository {
@@ -209,7 +208,7 @@ void main() {
     final router = await launch(tester);
     await tester.pump(AppRouter.splashMinimum);
     auth.set(const AuthState.unauthenticated());
-    user.changeUser(null);
+    user.signOut();
     await tester.pumpAndSettle();
 
     expect(stack(router), [LoginRoute.name]);
@@ -228,11 +227,35 @@ void main() {
     // #747: sign-in finishes before the profile request does.
     auth.set(const AuthState.authenticated());
     await tester.pumpAndSettle();
-    expect(stack(router), isNot(contains(ConsentRoute.name)));
+    expect(stack(router), [LoginRoute.name]);
 
     user.changeUser(_consentedUser);
     await tester.pumpAndSettle();
     expect(stack(router), [ZiggleBottomNavigationRoute.name]);
+  });
+
+  testWidgets('a user who has not agreed is sent to consent after sign-in', (
+    tester,
+  ) async {
+    final router = await launch(tester);
+    await tester.pump(AppRouter.splashMinimum);
+    auth.set(const AuthState.unauthenticated());
+    user.signOut();
+    await tester.pumpAndSettle();
+
+    auth.set(const AuthState.authenticated());
+    await tester.pumpAndSettle();
+    user.changeUser(
+      UserEntity(
+        uuid: 'new-user',
+        name: 'New',
+        email: 'new@example.invalid',
+        studentId: null,
+        consent: null,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(stack(router), [ConsentRoute.name]);
   });
 
   testWidgets('a root link neither brings the splash back nor loops', (
@@ -289,7 +312,7 @@ void main() {
     await sendLink(tester, '/search');
     await tester.pump(AppRouter.splashMinimum);
     auth.set(const AuthState.unauthenticated());
-    user.changeUser(null);
+    user.signOut();
     await tester.pumpAndSettle();
 
     expect(stack(router), [LoginRoute.name]);
