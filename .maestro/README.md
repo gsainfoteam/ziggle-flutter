@@ -54,7 +54,9 @@ scripts/e2e/run.sh --device <udid> .maestro/flows/05_reaction.yaml
 
 Android에서 `app.sh install`은 디버그 빌드가 `ziggle.gistory.me` 링크를 열 수 있도록 링크 처리를 켭니다. 디버그 빌드는 `assetlinks.json`에 등록된 키로 서명되지 않아 도메인 인증에 실패하기 때문입니다. 기기가 여러 대 연결되어 있다면 `--device`로 기기를 지정해야 합니다.
 
-결과는 실행마다 `build/e2e/<실행 ID>`에 저장되고, `E2E_OUTPUT_DIR`을 지정하면 그 경로에 저장됩니다. `junit.xml`에는 시나리오별 결과가 기록되고, `debug/<시나리오>/`에는 단계별 스크린샷과 화면 계층, Maestro 로그, 기기 로그가 저장됩니다. Maestro는 입력한 문자열을 로그에 남기므로, `run.sh`는 실행이 끝나면 결과 파일에서 비밀번호를 지웁니다.
+`run.sh`는 시나리오마다 `maestro test`를 따로 실행합니다. iOS에서 XCTest 드라이버가 한 시나리오 도중 종료되면 같은 실행 안에서는 다시 연결되지 않아 나머지 시나리오까지 모두 실패하기 때문입니다(#747). Maestro는 파일 하나를 실행할 때 태그를 무시하므로, `--include-tags`와 `--exclude-tags`는 `run.sh`가 직접 걸러냅니다. 한 시나리오가 실패해도 나머지 시나리오는 계속 실행되고, 하나라도 실패하면 종료 코드는 1입니다.
+
+결과는 실행마다 `build/e2e/<실행 ID>`에 저장되고, `E2E_OUTPUT_DIR`을 지정하면 그 경로에 저장됩니다. `junit.xml`에는 시나리오별 결과가 모여 기록되고(시나리오별 원본은 `junit/`), `debug/<시나리오>/`에는 단계별 스크린샷과 화면 계층, Maestro 로그, 기기 로그가 저장됩니다. Maestro는 입력한 문자열을 로그에 남기므로, `run.sh`는 실행이 끝나면 결과 파일에서 비밀번호를 지웁니다.
 
 ## CI
 
