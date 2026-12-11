@@ -62,7 +62,7 @@ permissions:
   contents: read
 
 env:
-  MAESTRO_VERSION: "2.12.1"
+  MAESTRO_VERSION: "2.13.0"
   # Part of the key that records passed flows. Change it when the device,
   # OS image or staging setup changes, so earlier passes are not reused.
   E2E_ENVIRONMENT: staging-android35-ios26-intel-v1

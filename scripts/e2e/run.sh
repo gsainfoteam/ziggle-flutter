@@ -19,11 +19,21 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 maestro_args=()
+include_tags=""
+exclude_tags=""
 flows=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --device | --include-tags | --exclude-tags)
+    --device)
       maestro_args+=("$1" "$2")
+      shift 2
+      ;;
+    --include-tags)
+      include_tags="$2"
+      shift 2
+      ;;
+    --exclude-tags)
+      exclude_tags="$2"
       shift 2
       ;;
     -*)
@@ -36,7 +46,42 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
-[[ ${#flows[@]} -eq 0 ]] && flows=(.maestro)
+[[ ${#flows[@]} -eq 0 ]] && flows=(.maestro/flows/*.yaml)
+
+# Prints the tags of a flow file, one per line, from its config section.
+flow_tags() {
+  awk '
+    /^---/ { exit }
+    /^tags:/ { in_tags = 1; next }
+    in_tags && /^[[:space:]]*-[[:space:]]*/ { sub(/^[[:space:]]*-[[:space:]]*/, ""); print; next }
+    in_tags && /^[^[:space:]]/ { in_tags = 0 }
+  ' "$1"
+}
+
+# True if the flow has one of the comma separated tags.
+has_any_tag() {
+  local wanted=$2 tags tag
+  local -a list
+  tags=$(flow_tags "$1")
+  IFS=, read -ra list <<< "$wanted"
+  for tag in "${list[@]}"; do
+    grep -qxF -- "$tag" <<< "$tags" && return 0
+  done
+  return 1
+}
+
+# Maestro ignores tags when it is given a single file, so filter here.
+selected=()
+for f in "${flows[@]}"; do
+  [[ -n "$include_tags" ]] && ! has_any_tag "$f" "$include_tags" && continue
+  [[ -n "$exclude_tags" ]] && has_any_tag "$f" "$exclude_tags" && continue
+  selected+=("$f")
+done
+if [[ ${#selected[@]} -eq 0 ]]; then
+  echo "no flow matches the tags" >&2
+  exit 64
+fi
+flows=("${selected[@]}")
 
 if [[ -z "${E2E_IDP_EMAIL:-}" || -z "${E2E_IDP_PASSWORD:-}" ]]; then
   echo "set E2E_IDP_EMAIL and E2E_IDP_PASSWORD to the IdP test account" >&2
@@ -99,11 +144,42 @@ export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 # Maestro's default of 120 s (#734).
 export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-300000}"
 
-maestro test \
-  ${maestro_args[@]+"${maestro_args[@]}"} \
-  --format junit \
-  --output "$output_dir/junit.xml" \
-  --test-output-dir "$output_dir/flows" \
-  --debug-output "$output_dir/debug" \
-  --flatten-debug-output \
-  "${flows[@]}"
+# Run each flow in its own Maestro invocation. When the iOS XCTest driver
+# dies in one flow, it doesn't come back for the rest of the invocation, so
+# one run used to fail every later flow with DeviceUnreachableException
+# (#747). A new invocation starts a new driver.
+junit_dir="$output_dir/junit"
+mkdir -p "$junit_dir"
+failed=0
+for f in "${flows[@]}"; do
+  flow=$(basename "$f" .yaml)
+  echo "::group::$flow"
+  maestro test \
+    ${maestro_args[@]+"${maestro_args[@]}"} \
+    --format junit \
+    --output "$junit_dir/$flow.xml" \
+    --test-output-dir "$output_dir/flows/$flow" \
+    --debug-output "$output_dir/debug/$flow" \
+    --flatten-debug-output \
+    "$f" || failed=1
+  echo "::endgroup::"
+  if [[ ! -s "$junit_dir/$flow.xml" ]]; then
+    # Record the flow as failed, so the summary still lists it.
+    name=$(sed -n 's/^name: //p' "$f")
+    name=$(printf '%s' "${name:-$flow}" | sed -e 's/&/\&amp;/g' -e 's/"/\&quot;/g' -e 's/</\&lt;/g')
+    printf '<testsuites>\n<testsuite name="%s" tests="1" failures="1">\n<testcase id="%s" name="%s" classname="%s" file="%s" status="ERROR"><failure>Maestro wrote no result for this flow.</failure></testcase>\n</testsuite>\n</testsuites>\n' \
+      "$name" "$name" "$name" "$name" "$f" > "$junit_dir/$flow.xml"
+  fi
+done
+
+# One junit.xml for the whole run, as before: the testsuite of every flow.
+{
+  echo '<?xml version="1.0" encoding="UTF-8"?>'
+  echo '<testsuites>'
+  for f in "${flows[@]}"; do
+    sed -e '/^<?xml/d' -e '/<\/\{0,1\}testsuites>/d' "$junit_dir/$(basename "$f" .yaml).xml"
+  done
+  echo '</testsuites>'
+} > "$output_dir/junit.xml"
+
+exit "$failed"
