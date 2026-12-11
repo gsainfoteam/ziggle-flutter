@@ -77,13 +77,19 @@ appId: me.gistory.ziggle
 # Back in the app. A staging account that never agreed to the terms gets the
 # consent screen first. Older builds also flash it for accounts that did
 # agree, so it can disappear between the check and the tap: keep checking
-# until the feed shows, and let the tap miss.
+# until the feed shows, and let the tap miss. The loop is the whole wait, up
+# to a minute, so the consent screen is handled whenever it shows up.
 - repeat:
     times: 20
     while:
       notVisible:
         id: feed.write
     commands:
+      - extendedWaitUntil:
+          visible:
+            id: "feed.write|consent.agree"
+          timeout: 3000
+          optional: true
       - runFlow:
           when:
             visible:
@@ -92,9 +98,5 @@ appId: me.gistory.ziggle
             - tapOn:
                 id: consent.agree
                 optional: true
-      - waitForAnimationToEnd:
-          timeout: 1500
-- extendedWaitUntil:
-    visible:
-      id: feed.write
-    timeout: 30000
+- assertVisible:
+    id: feed.write
