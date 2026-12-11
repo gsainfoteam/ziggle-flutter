@@ -107,26 +107,37 @@ finish() {
   # pushes are cancelled and the next run starts clean.
   dart run scripts/e2e/fixtures.dart cleanup --run-id "$run_id" || status=1
   # Maestro logs the typed text, as is and JSON-escaped in commands.json.
-  # Keep every form of the password out of saved results.
+  # Keep every form of the password out of saved results. The iOS driver
+  # also logs it split in two ("first character: p", "remaining text: assword"),
+  # so drop the text of those lines and mask the password without its first
+  # character too.
   if [[ -d "$output_dir" ]]; then
     PASSWORD="$E2E_IDP_PASSWORD" find "$output_dir" -type f \
       \( -name '*.json' -o -name '*.log' -o -name '*.txt' -o -name '*.xml' -o -name '*.html' \) \
       -exec perl -MJSON::PP -pi -e '
         BEGIN {
           my $p = $ENV{PASSWORD};
-          my %forms = ($p => 1);
-          my $chars = $p;
-          utf8::decode($chars);
-          for my $json (JSON::PP->new->allow_nonref, JSON::PP->new->allow_nonref->ascii) {
-            (my $escaped = $json->encode($chars)) =~ s/^"|"$//g;
-            utf8::encode($escaped);
-            $forms{$escaped} = 1;
-            (my $slashes = $escaped) =~ s{/}{\\/}g;
-            $forms{$slashes} = 1;
+          my %forms;
+          my $whole = $p;
+          utf8::decode($whole);
+          my @texts = ($whole);
+          push @texts, substr($whole, 1) if length($whole) >= 5;
+          for my $chars (@texts) {
+            my $raw = $chars;
+            utf8::encode($raw);
+            $forms{$raw} = 1;
+            for my $json (JSON::PP->new->allow_nonref, JSON::PP->new->allow_nonref->ascii) {
+              (my $escaped = $json->encode($chars)) =~ s/^"|"$//g;
+              utf8::encode($escaped);
+              $forms{$escaped} = 1;
+              (my $slashes = $escaped) =~ s{/}{\\/}g;
+              $forms{$slashes} = 1;
+            }
           }
           our $re = join "|", map { quotemeta } sort { length $b <=> length $a } keys %forms;
         }
         our $re;
+        s/((?:first character|remaining text): ).*/$1***/;
         s/$re/***/g;
       ' {} +
   fi
