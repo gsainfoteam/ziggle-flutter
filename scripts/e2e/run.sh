@@ -70,9 +70,13 @@ has_any_tag() {
   return 1
 }
 
-# Maestro ignores tags when it is given a single file, so filter here.
+# Maestro ignores tags when it is given a single file, so filter here. A path
+# given twice runs once, as it did when Maestro got all paths in one call.
 selected=()
 for f in "${flows[@]}"; do
+  for s in ${selected[@]+"${selected[@]}"}; do
+    [[ "$s" == "$f" ]] && continue 2
+  done
   [[ -n "$include_tags" ]] && ! has_any_tag "$f" "$include_tags" && continue
   [[ -n "$exclude_tags" ]] && has_any_tag "$f" "$exclude_tags" && continue
   selected+=("$f")
