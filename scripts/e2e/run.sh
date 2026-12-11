@@ -49,11 +49,30 @@ done
 [[ ${#flows[@]} -eq 0 ]] && flows=(.maestro/flows/*.yaml)
 
 # Prints the tags of a flow file, one per line, from its config section.
+# Reads both YAML list styles, "tags: [a, b]" and "- a" lines, with or
+# without quotes and trailing comments.
 flow_tags() {
   awk '
+    function emit(item) {
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", item)
+      if (item ~ /^".*"$/ || item ~ /^\047.*\047$/) item = substr(item, 2, length(item) - 2)
+      if (item != "") print item
+    }
     /^---/ { exit }
-    /^tags:/ { in_tags = 1; next }
-    in_tags && /^[[:space:]]*-[[:space:]]*/ { sub(/^[[:space:]]*-[[:space:]]*/, ""); print; next }
+    { sub(/(^|[[:space:]]+)#.*/, "") }
+    /^tags:/ {
+      rest = $0
+      sub(/^tags:[[:space:]]*/, "", rest)
+      if (rest ~ /^\[/) {
+        gsub(/^\[|\][[:space:]]*$/, "", rest)
+        n = split(rest, items, ",")
+        for (i = 1; i <= n; i++) emit(items[i])
+        next
+      }
+      in_tags = 1
+      next
+    }
+    in_tags && /^[[:space:]]*-/ { sub(/^[[:space:]]*-/, ""); emit($0); next }
     in_tags && /^[^[:space:]]/ { in_tags = 0 }
   ' "$1"
 }
