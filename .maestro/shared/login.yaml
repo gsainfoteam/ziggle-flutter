@@ -51,7 +51,10 @@ appId: me.gistory.ziggle
       - inputText:
           text: ${MAESTRO_IDP_PASSWORD}
           label: Input the test account password
-      - hideKeyboard
+      # hideKeyboard swipes and fails on the iOS sign-in sheet; tap the static "or" divider instead.
+      - tapOn:
+          text: "or"
+          index: 0
       - tapOn: "Log In|로그인"
 # iOS offers to save the password over the consent page. Decline it.
 - repeat:
@@ -72,19 +75,28 @@ appId: me.gistory.ziggle
 - tapOn: "Continue|계속하기"
 
 # Back in the app. A staging account that never agreed to the terms gets the
-# consent screen first.
-- extendedWaitUntil:
-    visible:
-      id: "feed.write|consent.agree"
-    timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: consent.agree
+# consent screen first. Older builds also flash it for accounts that did
+# agree, so it can disappear between the check and the tap: keep checking
+# until the feed shows, and let the tap miss. The loop is the whole wait, up
+# to a minute, so the consent screen is handled whenever it shows up.
+- repeat:
+    times: 20
+    while:
+      notVisible:
+        id: feed.write
     commands:
-      - tapOn:
-          id: consent.agree
-- extendedWaitUntil:
-    visible:
-      id: feed.write
-    timeout: 30000
+      - extendedWaitUntil:
+          visible:
+            id: "feed.write|consent.agree"
+          timeout: 3000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: consent.agree
+          commands:
+            - tapOn:
+                id: consent.agree
+                optional: true
+- assertVisible:
+    id: feed.write

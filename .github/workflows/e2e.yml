@@ -62,7 +62,7 @@ permissions:
   contents: read
 
 env:
-  MAESTRO_VERSION: "2.12.1"
+  MAESTRO_VERSION: "2.13.0"
   # Part of the key that records passed flows. Change it when the device,
   # OS image or staging setup changes, so earlier passes are not reused.
   E2E_ENVIRONMENT: staging-android35-ios26-intel-v1
@@ -245,6 +245,14 @@ jobs:
             | sort_by(.key | capture("iOS-(?<v>[0-9]+(-[0-9]+)*)").v | split("-") | map(tonumber))
             | last.value | map(select(.name | startswith("iPhone"))) | last.udid')
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          # The "Save password?" sheet over the IdP consent page doesn't show
+          # in the view hierarchy, so Maestro can't dismiss it. Turn off
+          # AutoFill Passwords and reboot so the setting takes effect.
+          # https://docs.maestro.dev/extra-materials/troubleshooting/known-issues
+          xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool NO
+          xcrun simctl shutdown "$udid"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
           xcrun simctl list devices | grep "$udid"

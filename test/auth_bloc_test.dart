@@ -33,4 +33,28 @@ void main() {
     );
     await bloc.close();
   });
+
+  test('a second login while signed in keeps the session', () async {
+    final repository = _SignedInRepository();
+    final bloc = AuthBloc(repository, MockAnalyticsRepository())
+      ..add(const AuthEvent.load());
+    await bloc.stream.firstWhere((state) => state.hasUser);
+
+    // #747: the login page stays up while the profile is on its way.
+    bloc.add(const AuthEvent.login(source: PageSource.login));
+    await pumpEventQueue();
+    expect(bloc.state.hasUser, isTrue);
+    expect(repository.logins, 0);
+    await bloc.close();
+  });
+}
+
+class _SignedInRepository implements AuthRepository {
+  var logins = 0;
+  @override
+  Stream<bool> get isSignedIn => Stream.value(true);
+  @override
+  Future<void> login() async => logins++;
+  @override
+  Future<void> logout() async {}
 }
