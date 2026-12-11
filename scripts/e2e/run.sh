@@ -3,8 +3,8 @@
 #
 #   scripts/e2e/run.sh [--device <id>] [--include-tags <tags>] [flow ...]
 #
-# Without flows it runs the .maestro workspace, which config.yaml limits to
-# .maestro/flows. Examples:
+# Without flows it runs every flow in .maestro/flows. Flows are files, not
+# directories, because each one runs on its own. Examples:
 #
 #   scripts/e2e/run.sh --include-tags core
 #   scripts/e2e/run.sh .maestro/flows/05_reaction.yaml
@@ -91,10 +91,19 @@ has_any_tag() {
 
 # Maestro ignores tags when it is given a single file, so filter here. A path
 # given twice runs once, as it did when Maestro got all paths in one call.
+# Results are named after the file, so two flows can't share a file name.
 selected=()
 for f in "${flows[@]}"; do
+  if [[ ! -f "$f" ]]; then
+    echo "not a flow file: $f" >&2
+    exit 64
+  fi
   for s in ${selected[@]+"${selected[@]}"}; do
     [[ "$s" == "$f" ]] && continue 2
+    if [[ "$(basename "$s")" == "$(basename "$f")" ]]; then
+      echo "two flows share the file name $(basename "$f"): $s, $f" >&2
+      exit 64
+    fi
   done
   [[ -n "$include_tags" ]] && ! has_any_tag "$f" "$include_tags" && continue
   [[ -n "$exclude_tags" ]] && has_any_tag "$f" "$exclude_tags" && continue
