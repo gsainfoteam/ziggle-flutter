@@ -247,6 +247,14 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
+          # The "Save password?" sheet over the IdP consent page doesn't show
+          # in the view hierarchy, so Maestro can't dismiss it. Turn off
+          # AutoFill Passwords and reboot so the setting takes effect.
+          # https://docs.maestro.dev/extra-materials/troubleshooting/known-issues
+          xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool NO
+          xcrun simctl shutdown "$udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
           xcrun simctl list devices | grep "$udid"
 
       - name: Run flows (iOS)
