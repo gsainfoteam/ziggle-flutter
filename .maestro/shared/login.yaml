@@ -51,7 +51,10 @@ appId: me.gistory.ziggle
       - inputText:
           text: ${MAESTRO_IDP_PASSWORD}
           label: Input the test account password
-      - hideKeyboard
+      # hideKeyboard swipes and fails on the iOS sign-in sheet; tap the static "or" divider instead.
+      - tapOn:
+          text: "or"
+          index: 0
       - tapOn: "Log In|로그인"
 # iOS offers to save the password over the consent page. Decline it.
 - repeat:
