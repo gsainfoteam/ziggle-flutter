@@ -1,5 +1,10 @@
 {
   "v5": {
+    "sendNowTitle": "今すぐ通知を送りますか？",
+    "sendNowDescription": "通知を送るとお知らせを編集できなくなります。",
+    "sendNow": "通知を送る",
+    "deleteTitle": "お知らせを削除しますか？",
+    "deleteDescription": "削除したお知らせは元に戻せません。",
     "useV5": "新しいUIを使う",
     "all": "すべて",
     "academic": "学事・ハウス",

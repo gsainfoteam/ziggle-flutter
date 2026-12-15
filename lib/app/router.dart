@@ -4,6 +4,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/cupertino.dart' hide CupertinoSheetRoute;
 import 'package:sheet/route.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -180,7 +182,14 @@ class AppRouter extends RootStackRouter {
         path: '/notice/:id',
         page: SingleNoticeShellRoute.page,
         children: [
-          AutoRoute(path: '', page: DetailRoute.page),
+          AutoRoute(
+            path: '',
+            page: DetailRoute.page.copyWith(
+              builder: (data) => UiMode.useV5
+                  ? const V5DetailPage()
+                  : DetailRoute.page.builder(data),
+            ),
+          ),
           AutoRoute(
             path: 'edit',
             page: NoticeEditShellRoute.page,

@@ -1,0 +1,344 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
+import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
+import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
+import 'package:ziggle/app/modules/core/domain/enums/language.dart';
+import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
+import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/language_toggle.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_viewer.dart';
+import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/gen/assets.gen.dart';
+import 'package:ziggle/gen/strings.g.dart';
+
+import 'v5_additional_notices.dart';
+import 'v5_author_menu.dart';
+import 'v5_detail_actions.dart';
+import 'v5_pinned_deadline.dart';
+
+class V5DetailPage extends StatefulWidget {
+  const V5DetailPage({super.key});
+
+  @override
+  State<V5DetailPage> createState() => _V5DetailPageState();
+}
+
+class _V5DetailPageState extends State<V5DetailPage>
+    with AutoRouteAwareStateMixin<V5DetailPage> {
+  final _scroll = ScrollController();
+  final _language = Language.getCurrentLanguage();
+  bool _loading = false;
+  NoticeEntity? _translations;
+  Language? _selected;
+
+  @override
+  void didPush() => _track();
+
+  @override
+  void didPopNext() {
+    _track();
+    // Edits can change both the original and its translation.
+    if (_translations != null || _selected != null) {
+      setState(() {
+        _translations = null;
+        _selected = null;
+      });
+    }
+  }
+
+  void _track() {
+    final notice = context.read<NoticeBloc>().state.entity;
+    if (notice != null) {
+      AnalyticsRepository.pageView(AnalyticsEvent.notice(notice.id));
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _switchLanguage(NoticeEntity notice, bool english) async {
+    if (_loading) return;
+    final next = english ? Language.en : Language.ko;
+    if (_translations == null && !notice.contents.containsKey(next)) {
+      setState(() => _loading = true);
+      try {
+        _translations = await sl<NoticeRepository>().getNotice(
+          notice.id,
+          getAllLanguages: true,
+        );
+      } catch (error) {
+        if (mounted) {
+          context.showToast(error.toString(), statusCode: error.statusCode);
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+    }
+    if (mounted) setState(() => _selected = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notice = context.select((NoticeBloc bloc) => bloc.state.entity);
+    final userId = context.select((UserBloc bloc) => bloc.state.user?.uuid);
+    return BlocListener<NoticeBloc, NoticeState>(
+      listenWhen: (_, state) => state.isDeleted,
+      listener: (context, _) => context.router.maybePop(),
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            children: [
+              const _Nav(),
+              if (notice != null)
+                Expanded(child: _content(notice, userId == notice.author.uuid)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(NoticeEntity notice, bool isAuthor) {
+    final lang = _selected ?? _language;
+    final text = _translations ?? notice;
+    final images = notice.images;
+    final deadline = notice.currentDeadline;
+    final bilingual =
+        notice.langs.contains(Language.en) &&
+        notice.langs.contains(Language.ko);
+    return ScrollConfiguration(
+      behavior: const PlatformViewStretchScrollBehavior(),
+      child: NestedScrollView(
+        controller: _scroll,
+        headerSliverBuilder: (_, _) => [
+          const SliverToBoxAdapter(child: SizedBox(height: 9)),
+          if (deadline != null)
+            V5PinnedDeadline(deadline: deadline, controller: _scroll),
+        ],
+        body: CustomScrollView(
+          slivers: [
+            _section(
+              Row(
+                spacing: 6,
+                children: [
+                  Assets.icons.v5.detailAuthor.svg(),
+                  Flexible(
+                    child: Text(
+                      notice.author.name,
+                      style: V5.author18.copyWith(color: V5.gray600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    notice.createdAt.getTimeAgo(context),
+                    style: V5.label16.copyWith(color: V5.gray400),
+                  ),
+                ],
+              ),
+            ),
+            if (isAuthor)
+              _section(V5AuthorMenu(notice: notice), fullWidth: true),
+            _section(
+              Semantics(
+                identifier: 'notice.detail.title',
+                child: Text(
+                  text.titles[lang] ?? text.titles.current,
+                  style: V5.title25,
+                ),
+              ),
+            ),
+            _section(
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  for (final tag in [
+                    notice.category.getName(context),
+                    ...notice.tags,
+                  ])
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: V5.gray200),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          '#$tag',
+                          style: V5.label14.copyWith(
+                            color: const Color(0xff575757),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (bilingual)
+              _section(
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: LanguageToggle(
+                    value: lang == Language.en,
+                    loading: _loading,
+                    activeColor: V5.gray900,
+                    inactiveColor: V5.gray500,
+                    trackColor: V5.gray100,
+                    onToggle: (english) => _switchLanguage(notice, english),
+                  ),
+                ),
+              ),
+            if (images.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 9,
+                ),
+                sliver: SliverList.separated(
+                  itemCount: images.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 18),
+                  itemBuilder: (context, index) =>
+                      _Photo(images: images, index: index),
+                ),
+              ),
+            _section(
+              NoticeBody(
+                body:
+                    _bodyStyle + (text.contents[lang] ?? text.contents.current),
+              ),
+            ),
+            _section(V5DetailActions(notice: notice)),
+            V5AdditionalNotices(notice: text, language: lang),
+            const SliverToBoxAdapter(child: SizedBox(height: 9)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _section(Widget child, {bool fullWidth = false}) =>
+      SliverPadding(
+        padding: EdgeInsets.symmetric(
+          horizontal: fullWidth ? 0 : 18,
+          vertical: 9,
+        ),
+        sliver: SliverToBoxAdapter(child: child),
+      );
+
+  // Flutter's registered fonts are not available inside the platform WebView.
+  static const _bodyStyle = '''
+<style>
+  @font-face {
+    font-family: Pretendard;
+    font-weight: 400;
+    font-display: swap;
+    src: local("Pretendard Regular"), url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/static/woff2/Pretendard-Regular.woff2") format("woff2");
+  }
+  #content {
+    font: 400 18px/1.4 Pretendard, sans-serif;
+    letter-spacing: -0.18px;
+    color: #303030;
+  }
+</style>''';
+}
+
+class _Nav extends StatelessWidget {
+  const _Nav();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 44,
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: V5.gray300)),
+    ),
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Center(
+          child: Text(
+            context.t.notice.detail.title,
+            style: V5.nav17.copyWith(
+              color: const Color(0xff1d1d1f),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            identifier: 'back',
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                AnalyticsRepository.click(
+                  const AnalyticsEvent.back(PageSource.detail),
+                );
+                context.maybePop();
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Assets.icons.v5.back.svg(),
+                  Text(context.t.notice.detail.back, style: V5.label16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Photo extends StatelessWidget {
+  const _Photo({required this.images, required this.index});
+  final List<ImageProvider> images;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(10));
+    return GestureDetector(
+      onTap: () =>
+          NoticeImageViewer.show(context, images: images, initialIndex: index),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: const BoxDecoration(
+          borderRadius: radius,
+          border: Border.fromBorderSide(BorderSide(color: V5.gray300)),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Hero(
+            tag: NoticeImageHeroTag(images[index]),
+            child: Image(
+              image: noticeImagePreview(context, images[index]),
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

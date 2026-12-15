@@ -1,5 +1,10 @@
 {
   "v5": {
+    "sendNowTitle": "Send a notification now?",
+    "sendNowDescription": "You can’t edit this notice after sending the notification.",
+    "sendNow": "Send notification",
+    "deleteTitle": "Delete this notice?",
+    "deleteDescription": "You can’t undo this action.",
     "useV5": "Use new UI",
     "all": "All",
     "academic": "Academic · House",

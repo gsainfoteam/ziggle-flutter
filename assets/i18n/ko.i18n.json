@@ -1,5 +1,10 @@
 {
   "v5": {
+    "sendNowTitle": "지금 바로 알림을 보낼까요?",
+    "sendNowDescription": "알림을 보내면 공지를 수정할 수 없어요.",
+    "sendNow": "알림 보내기",
+    "deleteTitle": "공지를 삭제할까요?",
+    "deleteDescription": "삭제한 공지는 되돌릴 수 없어요.",
     "useV5": "새 UI 사용",
     "all": "전체",
     "academic": "학사 · 하우스",

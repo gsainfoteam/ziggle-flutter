@@ -18,6 +18,10 @@ abstract final class V5 {
     border: Border.fromBorderSide(BorderSide(color: gray200)),
   );
 
+  static const title25 = _Text(25, FontWeight.w600, null);
+  static const author18 = _Text(18, FontWeight.w500);
+  static const body18 = _Text(18, FontWeight.w400, 1.4);
+  static const button15 = _Text(15, FontWeight.w700, null);
   static const title20 = _Text(20, FontWeight.w700, 1.4);
   static const title18 = _Text(18, FontWeight.w700, 1.4);
   static const nav17 = _Text(17, FontWeight.w700, null);
