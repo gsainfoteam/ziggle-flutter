@@ -16,6 +16,7 @@ sealed class AnalyticsEvent with _$AnalyticsEvent {
 
   // 메인화면 이벤트
   const factory AnalyticsEvent.feed() = _Feed;
+  const factory AnalyticsEvent.bookmarks() = _Bookmarks;
   const factory AnalyticsEvent.category() = _Category;
   const factory AnalyticsEvent.categoryType(NoticeType noticeType) =
       _CategoryType;

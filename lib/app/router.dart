@@ -141,6 +141,7 @@ class AppRouter extends RootStackRouter {
           AutoRoute(path: 'feed', page: FeedRoute.page),
           AutoRoute(path: 'category', page: CategoryRoute.page),
           AutoRoute(path: 'mypage', page: ProfileRoute.page),
+          AutoRoute(path: 'bookmarks', page: V5BookmarksRoute.page),
         ],
       ),
       AutoRoute(path: '/setting', page: SettingRoute.page),
