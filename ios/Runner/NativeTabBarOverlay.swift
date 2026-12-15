@@ -1,8 +1,8 @@
 import Flutter
 import UIKit
 
-/// Draws the iOS 26 Liquid Glass tab bar and chatbot button in UIKit, above
-/// the Flutter view instead of inside it.
+/// Draws the iOS 26 Liquid Glass tab bar, and optionally a chatbot button
+/// beside it, in UIKit, above the Flutter view instead of inside it.
 ///
 /// Hosting them as platform views (`UiKitView`) made Flutter composite every
 /// frame around the native views and synchronise its presentation with Core
@@ -18,7 +18,7 @@ import UIKit
 /// - `dispose`: removes the overlay.
 ///
 /// and is told about:
-/// - `valueChanged` `{index}`: a tab was selected.
+/// - `valueChanged` `{index}`: a tab was selected, or an action item tapped.
 /// - `chatbotPressed`: the chatbot button was tapped.
 /// - `heightChanged` `{height}`: the bar height changed, e.g. on rotation.
 final class NativeTabBarOverlayPlugin: NSObject {
@@ -98,36 +98,87 @@ final class NativeTabBarOverlayPlugin: NSObject {
 
 /// Everything Dart sends in an `update` call.
 struct OverlayConfig: Equatable {
-  var labels: [String]
-  var symbols: [String]
-  var selectedSymbols: [String]
+  var items: [Item]
   var selectedIndex: Int
   var tint: UIColor
   var unselectedTint: UIColor
   var isDark: Bool
   var isRtl: Bool
   var obscured: Bool
-  var chatbotLabel: String
+  /// Accessibility label of the chatbot button beside the bar, or nil for
+  /// no button.
+  var chatbotLabel: String?
+
+  struct Item: Equatable {
+    var label: String
+    var icon: Icon
+    var selectedIcon: Icon
+    /// Reports the tap but never becomes the selected item.
+    var isAction: Bool
+
+    init?(_ args: [String: Any]) {
+      guard let label = args["label"] as? String,
+        let icon = args["icon"] as? String,
+        let selectedIcon = args["selectedIcon"] as? String
+      else { return nil }
+      let isAsset = args["isAsset"] as? Bool ?? false
+      self.label = label
+      self.icon = isAsset ? .asset(icon) : .symbol(icon)
+      self.selectedIcon = isAsset ? .asset(selectedIcon) : .symbol(selectedIcon)
+      self.isAction = args["isAction"] as? Bool ?? false
+    }
+  }
+
+  enum Icon: Equatable {
+    /// An SF Symbol.
+    case symbol(String)
+    /// A template image in the app's asset catalog.
+    case asset(String)
+
+    var image: UIImage? {
+      switch self {
+      case .symbol(let name): UIImage(systemName: name)
+      case .asset(let name): UIImage(named: name)
+      }
+    }
+  }
 
   init?(_ args: [String: Any]) {
-    guard let labels = args["labels"] as? [String],
-      let symbols = args["symbols"] as? [String],
-      let selectedSymbols = args["selectedSymbols"] as? [String],
-      labels.count == symbols.count, labels.count == selectedSymbols.count,
+    guard let rawItems = args["items"] as? [[String: Any]],
       let selectedIndex = (args["selectedIndex"] as? NSNumber)?.intValue,
       let tint = (args["tint"] as? NSNumber)?.int64Value,
       let unselectedTint = (args["unselectedTint"] as? NSNumber)?.int64Value
     else { return nil }
-    self.labels = labels
-    self.symbols = symbols
-    self.selectedSymbols = selectedSymbols
+    let items = rawItems.compactMap(Item.init)
+    guard items.count == rawItems.count else { return nil }
+    self.items = items
     self.selectedIndex = selectedIndex
     self.tint = UIColor(argb: tint)
     self.unselectedTint = UIColor(argb: unselectedTint)
     self.isDark = args["isDark"] as? Bool ?? false
     self.isRtl = args["isRtl"] as? Bool ?? false
     self.obscured = args["obscured"] as? Bool ?? false
-    self.chatbotLabel = args["chatbotLabel"] as? String ?? ""
+    self.chatbotLabel = args["chatbotLabel"] as? String
+  }
+}
+
+/// A tab bar whose action items report the tap without becoming selected.
+///
+/// `UITabBarDelegate` has no hook before a selection, only `didSelect`
+/// (https://developer.apple.com/documentation/uikit/uitabbardelegate), and
+/// on iOS 26 `isEnabled = false` no longer keeps an item from being
+/// selected (https://developer.apple.com/forums/thread/800380). The bar
+/// refuses the selection itself instead.
+@available(iOS 26.0, *)
+final class ActionTabBar: UITabBar {
+  var actionItems: [UITabBarItem] = []
+
+  override var selectedItem: UITabBarItem? {
+    get { super.selectedItem }
+    set {
+      if let newValue, actionItems.contains(where: { $0 === newValue }) { return }
+      super.selectedItem = newValue
+    }
   }
 }
 
@@ -143,7 +194,7 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
   /// same height at the bottom of the page.
   private(set) var barHeight: CGFloat = 0
 
-  private let tabBar = UITabBar(frame: .zero)
+  private let tabBar = ActionTabBar(frame: .zero)
   private let chatButton = UIButton(type: .system)
   private var config: OverlayConfig?
   private var chatIconSize: CGFloat = 0
@@ -161,6 +212,9 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
   private static let nativeInset: CGFloat = 22
   /// UITabBar stops widening the pill once three items have this much room.
   private static let pillMaxWidth: CGFloat = 270
+  /// Without the chat button the pill spans the width, this far from each
+  /// edge as in the v5 design (343 pt on a 393 pt screen).
+  private static let soloPillMargin: CGFloat = 25
   // Regular width (iPad): items go inline, so the pill's width follows the
   // label text and cannot be predicted. The bar spans the full width and
   // UIKit centres the pill itself; the 46 pt chat button is pinned to the
@@ -209,26 +263,24 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
       tabBar.traitOverrides.layoutDirection = new.isRtl ? .rightToLeft : .leftToRight
     }
     if old?.tint != new.tint || old?.unselectedTint != new.unselectedTint
-      || old?.labels != new.labels || old?.symbols != new.symbols
-      || old?.selectedSymbols != new.selectedSymbols
+      || old?.items != new.items
     {
       tabBar.tintColor = new.tint
       tabBar.unselectedItemTintColor = new.unselectedTint
-      tabBar.items = new.labels.indices.map { i in
+      let items = new.items.map { item in
         // Unselected icons carry their colour so the glass does not
         // re-tint them; selected icons follow tintColor.
-        let image = UIImage(systemName: new.symbols[i])?
+        let image = item.icon.image?
           .withTintColor(new.unselectedTint, renderingMode: .alwaysOriginal)
-        let selectedImage = UIImage(systemName: new.selectedSymbols[i])?
+        let selectedImage = item.selectedIcon.image?
           .withRenderingMode(.alwaysTemplate)
-        return UITabBarItem(title: new.labels[i], image: image, selectedImage: selectedImage)
+        return UITabBarItem(title: item.label, image: image, selectedImage: selectedImage)
       }
+      tabBar.actionItems = zip(items, new.items).filter { $0.1.isAction }.map(\.0)
+      tabBar.items = items
     }
-    if let items = tabBar.items, items.indices.contains(new.selectedIndex),
-      tabBar.selectedItem !== items[new.selectedIndex]
-    {
-      tabBar.selectedItem = items[new.selectedIndex]
-    }
+    selectConfiguredItem()
+    chatButton.isHidden = new.chatbotLabel == nil
     chatButton.accessibilityLabel = new.chatbotLabel
 
     // New items can change the bar height; measure before reporting it.
@@ -237,6 +289,13 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
     if old?.obscured != new.obscured {
       setObscured(new.obscured, animated: old != nil)
     }
+  }
+
+  private func selectConfiguredItem() {
+    guard let config, let items = tabBar.items, items.indices.contains(config.selectedIndex),
+      tabBar.selectedItem !== items[config.selectedIndex]
+    else { return }
+    tabBar.selectedItem = items[config.selectedIndex]
   }
 
   /// While a route covers the shell the whole row slides below the screen.
@@ -274,6 +333,11 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
       barRight = 0
       chatSize = Self.regularChatSize
       chatLeft = width - Self.edgeMargin - chatSize
+    } else if chatButton.isHidden {
+      barLeft = Self.soloPillMargin - Self.nativeInset
+      barRight = barLeft
+      chatSize = Self.chatSize
+      chatLeft = width
     } else {
       let pillWidth = min(
         Self.pillMaxWidth,
@@ -322,7 +386,7 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
 
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
     let targets: [UIView] = [tabBar, chatButton]
-    return targets.contains { $0.frame.contains(point) }
+    return targets.contains { !$0.isHidden && $0.frame.contains(point) }
   }
 
   private func updateChatIcon(buttonSize: CGFloat) {
@@ -362,6 +426,9 @@ final class NativeTabBarOverlayView: UIView, UITabBarDelegate {
 
   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
     guard let index = tabBar.items?.firstIndex(of: item) else { return }
+    // Puts the selection back in case UIKit selected an action item
+    // without going through `ActionTabBar.selectedItem`.
+    if self.tabBar.actionItems.contains(where: { $0 === item }) { selectConfiguredItem() }
     onSelect?(index)
   }
 }
