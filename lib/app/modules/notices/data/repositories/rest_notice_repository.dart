@@ -58,6 +58,21 @@ class RestNoticeRepository implements NoticeRepository {
   }
 
   @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) =>
+      _api.getNotices(
+        GetNoticesQueryModel(
+          offset: offset,
+          my: NoticeMy.bookmarked,
+          orderBy: NoticeSort.recent,
+          lang: Language.getCurrentLanguage(),
+        ),
+      );
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) =>
+      _api.setBookmark(id, bookmarked);
+
+  @override
   Future<NoticeEntity> addReaction(int id, String emoji) {
     return _api.addReaction(id, emoji);
   }

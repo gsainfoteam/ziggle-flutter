@@ -36,6 +36,7 @@ sealed class NoticeModel with _$NoticeModel implements NoticeEntity {
     @Default([]) List<String> imageUrls,
     @Default([]) List<NoticeDocumentModel> documents, // 기존 documentUrls은 안쓰던 값
     @Default(false) bool isReminded,
+    @Default(false) bool isBookmarked,
     required NoticeCategory category,
     NoticeGroupEntity? group,
     required DateTime publishedAt,

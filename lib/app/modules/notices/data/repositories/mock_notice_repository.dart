@@ -112,6 +112,26 @@ class MockNoticeRepository implements NoticeRepository {
   }
 
   @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) async {
+    final items = _notices.where((n) => _bookmarks.contains(n.id)).toList();
+    return NoticeListEntity(
+      total: items.length,
+      list: items.skip(offset).map((n) => n.copyWith(isBookmarked: true)).toList(),
+    );
+  }
+
+  final _bookmarks = <int>{};
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) async {
+    if (bookmarked) {
+      _bookmarks.add(id);
+    } else {
+      _bookmarks.remove(id);
+    }
+  }
+
+  @override
   Future<NoticeEntity> addReaction(int id, String emoji) {
     throw UnimplementedError();
   }

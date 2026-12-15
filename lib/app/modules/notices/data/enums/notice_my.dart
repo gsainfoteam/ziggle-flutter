@@ -1,7 +1,8 @@
 import '../../domain/enums/notice_type.dart';
 
 enum NoticeMy {
-  own;
+  own,
+  bookmarked;
 
   static NoticeMy? fromType(NoticeType type) => {
         NoticeType.written: own,

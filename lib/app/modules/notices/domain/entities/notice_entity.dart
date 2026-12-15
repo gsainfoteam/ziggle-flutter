@@ -30,6 +30,7 @@ class NoticeEntity {
   final List<ImageProvider> images;
   final List<NoticeDocumentEntity> documents;
   final bool isReminded;
+  final bool isBookmarked;
   final DateTime publishedAt;
   final NoticeGroupEntity? group;
   final NoticeCategory category;
@@ -53,6 +54,7 @@ class NoticeEntity {
     required this.images,
     required this.documents,
     required this.isReminded,
+    this.isBookmarked = false,
     required this.publishedAt,
     required this.group,
     required this.category,
@@ -166,6 +168,7 @@ extension NoticeEntityExtension on NoticeEntity {
   NoticeEntity copyWith({
     DateTime? publishedAt,
     List<NoticeReactionEntity>? reactions,
+    bool? isBookmarked,
   }) => NoticeEntity(
     id: id,
     views: views,
@@ -183,6 +186,7 @@ extension NoticeEntityExtension on NoticeEntity {
     images: images,
     documents: documents,
     isReminded: isReminded,
+    isBookmarked: isBookmarked ?? this.isBookmarked,
     publishedAt: publishedAt ?? this.publishedAt,
     group: group,
     category: category,
@@ -245,6 +249,7 @@ extension NoticeEntityExtension on NoticeEntity {
     images: images,
     documents: documents,
     isReminded: isReminded,
+    isBookmarked: isBookmarked,
     publishedAt: publishedAt,
     group: group,
     category: category,

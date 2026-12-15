@@ -23,6 +23,9 @@ abstract class NoticeRepository {
     bool getAllLanguages = false,
   });
 
+  Future<NoticeListEntity> getBookmarks({int offset = 0});
+  Future<void> setBookmark(int id, bool bookmarked);
+
   Future<NoticeEntity> addReaction(int id, String emoji);
   Future<NoticeEntity> removeReaction(int id, String emoji);
 
