@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
@@ -13,6 +14,7 @@ import 'package:ziggle/app/modules/user/domain/repositories/language_setting_rep
 import 'package:ziggle/app/values/fonts.dart';
 import 'package:ziggle/app_bloc_observer.dart';
 import 'package:ziggle/firebase_options.dart';
+import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
 import 'package:ziggle/hive/hive_registrar.g.dart';
 
@@ -71,4 +73,8 @@ void _initBloc() {
 
 void _initFont() {
   Pretendard.register();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString(Assets.fonts.bithumbGothic.ofl);
+    yield LicenseEntryWithLineBreaks(['Bithumb Gothic'], license);
+  });
 }

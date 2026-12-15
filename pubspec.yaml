@@ -101,10 +101,19 @@ flutter:
     - assets/logo/transparent.png
     - assets/logo/infoteam.svg
     - assets/icons/
+    - assets/icons/v5/
     - assets/images/
     - assets/fonts/TossFace/LICENSE
+    - assets/fonts/BithumbGothic/OFL.txt
     - assets/lotties/
   fonts:
+    - family: BithumbGothic
+      fonts:
+        - asset: assets/fonts/BithumbGothic/BithumbGothic-Basic.otf
+          weight: 700
+        - asset: assets/fonts/BithumbGothic/BithumbGothic-Original.otf
+          weight: 700
+          style: italic
     - family: TossFace
       fonts:
         - asset: assets/fonts/TossFace/TossFaceFontWeb.otf
