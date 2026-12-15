@@ -28,6 +28,8 @@ import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/developer_option_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/app/modules/user/presentation/pages/profile_page.dart';
+import 'package:ziggle/app/modules/user/presentation/v5/v5_menu.dart';
 import 'package:ziggle/app/modules/user/presentation/v5/v5_profile_page.dart';
 import 'package:ziggle/app/modules/user/presentation/v5/v5_setting_page.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -216,11 +218,10 @@ void main() {
     WidgetTester tester,
     Widget page, {
     RootStackRouter? shell,
+    bool settle = true,
   }) async {
     tester.view
-      // The Flutter test font uses square Latin glyphs. The legacy settings
-      // page has a single-line English label that needs extra room in Ahem.
-      ..physicalSize = Size(shell == null ? 393 : 460, 852) * 3
+      ..physicalSize = const Size(393, 852) * 3
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final router = shell ?? _Router(page);
@@ -241,7 +242,13 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      // The login button keeps a loading animation alive.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
   }
 
@@ -251,7 +258,6 @@ void main() {
       final router = _ShellRouter();
       sl.registerSingleton<NoticeRepository>(_Notices());
       sl.registerFactory<NoticeListBloc>(() => NoticeListBloc(sl()));
-      // Start in v5 to enter settings through the same tab a user would.
       await pump(tester, const SizedBox.shrink(), shell: router);
       expect(find.byType(V5FeedPage), findsOneWidget);
       await tester.tap(find.text('내 정보'));
@@ -262,20 +268,20 @@ void main() {
       await router.maybePop();
       await tester.pumpAndSettle();
       expect(find.byType(V5ProfilePage), findsOneWidget);
-      await tester.tap(find.text('설정'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('새 UI 사용'));
+      expect(find.text('새 UI 사용'), findsOneWidget);
+      await tester.tap(find.byType(V5Toggle));
       await tester.pumpAndSettle();
       expect(find.byType(ZiggleNavigationBar), findsOneWidget);
       expect(router.stack.length, 1);
       expect(router.topRoute.name, FeedRoute.name);
       await tester.tap(find.bySemanticsLabel('내 정보'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('설정'));
-      // The legacy settings page keeps a loading animation alive.
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.text('새 UI 사용'));
+      expect(find.text('새 UI 사용'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('새 UI 사용')).dy,
+        lessThan(tester.getTopLeft(find.text('설정')).dy),
+      );
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       expect(find.byType(V5NavigationBar), findsOneWidget);
       expect(find.byType(V5FeedPage), findsOneWidget);
@@ -283,6 +289,24 @@ void main() {
       expect(router.topRoute.name, FeedRoute.name);
     },
   );
+
+  for (final v5 in [false, true]) {
+    testWidgets('signed-out profile offers the UI switch (v5: $v5)', (
+      tester,
+    ) async {
+      userBloc.changeUser(null);
+      settings.useV5 = v5;
+      await pump(tester, const ProfilePage(), settle: false);
+      expect(find.text(t.user.login.title), findsOneWidget);
+      expect(find.text('새 UI 사용'), findsOneWidget);
+      expect(find.byType(v5 ? V5Toggle : Switch), findsOneWidget);
+      await tester.tap(find.text('새 UI 사용'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(settings.useV5, !v5);
+      expect(find.text(FeedRoute.name), findsOneWidget);
+    });
+  }
 
   testWidgets('profile shows the user and opens the v5 settings', (
     tester,
@@ -297,6 +321,8 @@ void main() {
     await tester.tap(find.text('설정'));
     await tester.pumpAndSettle();
     expect(find.byType(V5SettingPage), findsOneWidget);
+    expect(find.text('새 UI 사용'), findsNothing);
+    expect(find.text('화면'), findsNothing);
   });
 
   testWidgets('profile rows keep the existing account actions', (tester) async {
@@ -331,7 +357,7 @@ void main() {
   testWidgets('turning the new UI off saves it and returns to the feed', (
     tester,
   ) async {
-    await pump(tester, const V5SettingPage());
+    await pump(tester, const V5ProfilePage());
 
     await tester.tap(find.text('새 UI 사용'));
     await tester.pumpAndSettle();

@@ -149,17 +149,6 @@ class _SettingPageState extends State<SettingPage>
                   );
                 },
               ),
-              const SizedBox(height: 20),
-              ZiggleRowButton(
-                showChevron: false,
-                title: Expanded(child: Text(context.t.v5.useV5)),
-                trailingIcon: Switch.adaptive(
-                  value: false,
-                  activeTrackColor: Palette.primary,
-                  onChanged: (enabled) => UiMode.change(context, enabled),
-                ),
-                onPressed: () => UiMode.change(context, true),
-              ),
               _Title(title: context.t.user.setting.language.title),
               ZiggleRowButton(
                 title: Text(context.t.user.setting.language.setKorean),

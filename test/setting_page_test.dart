@@ -192,6 +192,7 @@ void main() {
     userBloc.changeUser(null);
     final router = await pumpSettingPage(tester);
 
+    expect(find.text(t.v5.useV5), findsNothing);
     expect(find.text(t.user.account.editInfo), findsNothing);
     expect(find.text(t.user.account.login), findsOneWidget);
 

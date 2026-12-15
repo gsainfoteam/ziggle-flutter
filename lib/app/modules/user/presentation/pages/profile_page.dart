@@ -38,7 +38,8 @@ class _ProfilePageState extends State<ProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    if (UiMode.useV5 && context.select((UserBloc bloc) => bloc.state.user != null)) {
+    if (UiMode.useV5 &&
+        context.select((UserBloc bloc) => bloc.state.user != null)) {
       return const V5ProfilePage();
     }
     return Scaffold(
@@ -92,6 +93,20 @@ class _Layout extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 40),
+            if (UiMode.useV5)
+              const V5UiModeCard()
+            else
+              ZiggleRowButton(
+                showChevron: false,
+                title: Expanded(child: Text(context.t.v5.useV5)),
+                trailingIcon: Switch.adaptive(
+                  value: false,
+                  activeTrackColor: Palette.primary,
+                  onChanged: (enabled) => UiMode.change(context, enabled),
+                ),
+                onPressed: () => UiMode.change(context, true),
+              ),
+            const SizedBox(height: 20),
             ZiggleRowButton(
               leadingIcon: Assets.icons.setting.svg(),
               title: Text(context.t.user.setting.title),

@@ -6,7 +6,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
-import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -54,18 +53,6 @@ class V5SettingPage extends StatelessWidget {
                 children: [
                   _SectionTitle(t.setting.notification.title),
                   const V5MenuCard(rows: [_NotificationRow()]),
-                  _SectionTitle(copy.display),
-                  V5MenuCard(
-                    rows: [
-                      V5MenuRow(
-                        icon: Assets.icons.v5.display,
-                        title: context.t.v5.useV5,
-                        subtitle: copy.newUiHint,
-                        trailing: V5Toggle(value: UiMode.useV5),
-                        onTap: () => UiMode.change(context, !UiMode.useV5),
-                      ),
-                    ],
-                  ),
                   _SectionTitle(t.setting.language.title),
                   V5MenuCard(
                     rows: [

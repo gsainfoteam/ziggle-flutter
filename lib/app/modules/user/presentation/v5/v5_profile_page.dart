@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher_string.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -54,6 +55,8 @@ class V5ProfilePage extends StatelessWidget {
                     null => const SizedBox.shrink(),
                   },
                 ),
+                const SizedBox(height: 12),
+                const V5UiModeCard(),
                 const SizedBox(height: 12),
                 V5MenuCard(
                   rows: [
@@ -151,6 +154,23 @@ class V5ProfilePage extends StatelessWidget {
       ),
     );
   }
+}
+
+class V5UiModeCard extends StatelessWidget {
+  const V5UiModeCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => V5MenuCard(
+    rows: [
+      V5MenuRow(
+        icon: Assets.icons.v5.display,
+        title: context.t.v5.useV5,
+        subtitle: context.t.v5.newUiHint,
+        trailing: V5Toggle(value: UiMode.useV5),
+        onTap: () => UiMode.change(context, !UiMode.useV5),
+      ),
+    ],
+  );
 }
 
 class _ProfileCard extends StatelessWidget {
