@@ -6,7 +6,10 @@
       "englishHint": "영어 공지는 선택 사항이에요.\n작성하지 않아도 발행할 수 있어요.",
       "startAi": "AI로 번역해서 시작하기",
       "manual": "직접 작성하기",
-      "sharedPhotos": "사진 ${count}장은 한국어 공지와 함께 보여요",
+      "sharedPhotos(plural, param=count)": {
+        "one": "사진 ${count}장",
+        "other": "사진 ${count}장"
+      },
       "removeEnglish": "영어 버전 빼기",
       "aiDraft": "AI가 번역한 초안이에요",
       "aiCheck": "발행 전에 내용을 한 번 확인해 주세요",
@@ -46,6 +49,8 @@
     "sendNow": "알림 보내기",
     "deleteTitle": "공지를 삭제할까요?",
     "deleteDescription": "삭제한 공지는 되돌릴 수 없어요.",
+    "logoutTitle": "로그아웃할까요?",
+    "bookmark": "북마크",
     "useV5": "새 UI 사용",
     "all": "전체",
     "academic": "학사 · 하우스",

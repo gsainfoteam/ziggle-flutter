@@ -15,8 +15,10 @@ import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_content_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_copy_link_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_share_repository.dart';
@@ -25,6 +27,7 @@ import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.da
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/pages/detail_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/language_toggle.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
@@ -65,6 +68,31 @@ class _Notices extends Fake
         NoticeCopyLinkRepository {
   late NoticeEntity notice;
   final calls = <String>[];
+  bool failBookmark = false;
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+  }) async => NoticeListEntity(total: 1, list: [notice]);
+
+  @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) async =>
+      NoticeListEntity(
+        total: notice.isBookmarked ? 1 : 0,
+        list: [if (notice.isBookmarked) notice],
+      );
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) async {
+    calls.add('bookmark $id $bookmarked');
+    if (failBookmark) throw StateError('offline');
+    notice = notice.copyWith(isBookmarked: bookmarked);
+  }
 
   @override
   Future<NoticeEntity> getNotice(
@@ -393,5 +421,50 @@ void main() {
     expect(find.byType(BackdropFilter), findsOneWidget);
     expect(tester.getTopLeft(deadline).dy, inInclusiveRange(44, 100));
     expect(find.text('모집 안내').hitTestable(), findsNothing);
+  });
+
+  testWidgets('detail bookmark chip toggles state and syncs feed and bookmarks', (
+    tester,
+  ) async {
+    repo.notice = notice;
+    final feedCubit = V5FeedCubit(repo);
+    addTearDown(feedCubit.close);
+    await feedCubit.load(V5List.feed);
+    await feedCubit.load(V5List.bookmarks);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+    expect(feedCubit.state.bookmarks.notices, isEmpty);
+
+    await open(tester);
+    final bookmark = find.bySemanticsIdentifier('notice.detail.bookmark');
+    final share = find.bySemanticsIdentifier('notice.detail.share');
+    expect(tester.getSize(bookmark).height, tester.getSize(share).height);
+    expect(
+      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
+      V5.gray900,
+    );
+
+    await tap(tester, bookmark);
+    expect(repo.calls, ['bookmark 42 true']);
+    expect(
+      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
+      V5.orange500,
+    );
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isTrue);
+    expect(feedCubit.state.bookmarks.notices.single.id, 42);
+
+    await tap(tester, bookmark);
+    expect(repo.calls, ['bookmark 42 true', 'bookmark 42 false']);
+    expect(
+      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
+      V5.gray900,
+    );
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+    expect(feedCubit.state.bookmarks.notices, isEmpty);
+
+    repo.failBookmark = true;
+    await tap(tester, bookmark);
+    expect(find.byType(V5DetailPage), findsOneWidget);
+    expect(find.text('변경 사항을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
   });
 }

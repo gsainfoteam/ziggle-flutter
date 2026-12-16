@@ -3,6 +3,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/confirm.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
@@ -33,32 +36,67 @@ class _PopScope extends StatelessWidget {
               canPop: !state.draft.hasContents,
               onPopInvokedWithResult: (didPop, result) async {
                 if (didPop) return;
-                final dialogResult = await context.showDialog<bool>(
-                  title: context.t.notice.write.pop.title,
-                  content: context.t.notice.write.pop.description,
-                  buildActions: (context) => [
-                    Semantics(
-                      identifier: 'write.pop.save',
-                      child: CupertinoDialogAction(
-                        onPressed: () => Navigator.of(context).pop(true),
-                        child: Text(context.t.notice.write.pop.save),
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'write.pop.withoutSave',
-                      child: CupertinoDialogAction(
-                        isDestructiveAction: true,
-                        onPressed: () => Navigator.of(context).pop(false),
-                        child: Text(context.t.notice.write.pop.withoutSave),
-                      ),
-                    ),
-                    CupertinoDialogAction(
-                      textStyle: const TextStyle(color: Palette.gray),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(context.t.notice.write.pop.cancel),
-                    ),
-                  ],
-                );
+                final dialogResult = UiMode.useV5
+                    ? await showV5Dialog<bool>(
+                        context,
+                        builder: (dialogContext) => V5Dialog.vertical(
+                          title: context.t.notice.write.pop.title,
+                          description: context.t.notice.write.pop.description,
+                          actions: [
+                            Semantics(
+                              identifier: 'write.pop.save',
+                              child: V5Button(
+                                label: context.t.notice.write.pop.save,
+                                style: V5ButtonStyle.primary,
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(true),
+                              ),
+                            ),
+                            Semantics(
+                              identifier: 'write.pop.withoutSave',
+                              child: V5Button(
+                                label: context.t.notice.write.pop.withoutSave,
+                                style: V5ButtonStyle.danger,
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(false),
+                              ),
+                            ),
+                            V5Button(
+                              label: context.t.notice.write.pop.cancel,
+                              style: V5ButtonStyle.outline,
+                              onPressed: () => Navigator.of(dialogContext).pop(),
+                            ),
+                          ],
+                        ),
+                      )
+                    : await context.showDialog<bool>(
+                        title: context.t.notice.write.pop.title,
+                        content: context.t.notice.write.pop.description,
+                        buildActions: (context) => [
+                          Semantics(
+                            identifier: 'write.pop.save',
+                            child: CupertinoDialogAction(
+                              onPressed: () => Navigator.of(context).pop(true),
+                              child: Text(context.t.notice.write.pop.save),
+                            ),
+                          ),
+                          Semantics(
+                            identifier: 'write.pop.withoutSave',
+                            child: CupertinoDialogAction(
+                              isDestructiveAction: true,
+                              onPressed: () => Navigator.of(context).pop(false),
+                              child: Text(
+                                context.t.notice.write.pop.withoutSave,
+                              ),
+                            ),
+                          ),
+                          CupertinoDialogAction(
+                            textStyle: const TextStyle(color: Palette.gray),
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(context.t.notice.write.pop.cancel),
+                          ),
+                        ],
+                      );
                 if (dialogResult == null || !context.mounted) {
                   AnalyticsRepository.click(
                       AnalyticsEvent.writeContinueWriting());

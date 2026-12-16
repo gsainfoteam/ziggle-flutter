@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
+import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -39,6 +40,19 @@ class V5DetailActions extends StatelessWidget {
           ? NoticeEvent.removeReaction(reaction)
           : NoticeEvent.addReaction(reaction),
     );
+  }
+
+  Future<void> _bookmark(BuildContext context) async {
+    if (UserBloc.userOrNull(context) == null) {
+      return context.showToast(context.t.user.login.description);
+    }
+    try {
+      await context.read<NoticeBloc>().toggleBookmark();
+    } catch (e) {
+      if (context.mounted) {
+        context.showToast(context.t.v5.saveFailed, statusCode: e.statusCode);
+      }
+    }
   }
 
   Widget _icon(NoticeReaction reaction) {
@@ -82,9 +96,29 @@ class V5DetailActions extends StatelessWidget {
               onPressed: () => _react(context, reaction),
             ),
           _Chip(
+            identifier: 'notice.detail.bookmark',
+            icon:
+                (notice.isBookmarked
+                        ? Assets.icons.v5.bookmark
+                        : Assets.icons.v5.bookmarkEmpty)
+                    .svg(
+                      width: 26,
+                      height: 26,
+                      colorFilter: ColorFilter.mode(
+                        notice.isBookmarked ? V5.orange500 : V5.gray900,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+            text: context.t.v5.bookmark,
+            selected: notice.isBookmarked,
+            action: true,
+            onPressed: () => _bookmark(context),
+          ),
+          _Chip(
             identifier: 'notice.detail.share',
             icon: Assets.icons.v5.detailShare.svg(),
             text: labels.share,
+            action: true,
             onPressed: () {
               AnalyticsRepository.click(
                 AnalyticsEvent.noticeShare(notice.id, PageSource.detail),
@@ -96,6 +130,7 @@ class V5DetailActions extends StatelessWidget {
             identifier: 'notice.detail.copy',
             icon: Assets.icons.v5.link.svg(),
             text: labels.copy,
+            action: true,
             onPressed: () async {
               AnalyticsRepository.click(AnalyticsEvent.noticeCopy(notice.id));
               final copied = await context.read<CopyLinkCubit>().copyLink(
@@ -118,6 +153,7 @@ class _Chip extends StatelessWidget {
     required this.onPressed,
     this.selected,
     this.bold = false,
+    this.action = false,
   });
   final String identifier;
   final Widget icon;
@@ -125,6 +161,7 @@ class _Chip extends StatelessWidget {
   final VoidCallback onPressed;
   final bool? selected;
   final bool bold;
+  final bool action;
 
   @override
   Widget build(BuildContext context) {
@@ -144,8 +181,10 @@ class _Chip extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: active ? 12 : 13,
-            vertical: selected == null
-                ? 7
+            vertical: action
+                ? active
+                      ? 6
+                      : 7
                 : active
                 ? 4
                 : 5,

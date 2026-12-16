@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
@@ -22,12 +24,29 @@ class V5FeedCubit extends Cubit<V5FeedState> {
         category: NoticeType.all,
         feed: const NoticeListState.initial(),
         bookmarks: const NoticeListState.initial(),
-      ));
+      )) {
+    _bookmarkSub = _bookmarkChanges.stream.listen(
+      (change) => _applyBookmark(change.id, change.bookmarked),
+    );
+  }
+
+  static final _bookmarkChanges =
+      StreamController<({int id, bool bookmarked})>.broadcast();
+
+  static void notifyBookmark(int id, bool bookmarked) =>
+      _bookmarkChanges.add((id: id, bookmarked: bookmarked));
 
   final NoticeRepository _repository;
+  late final StreamSubscription<({int id, bool bookmarked})> _bookmarkSub;
   final _requests = <V5List, _PageRequest>{};
   final _savingBookmarks = <int>{};
   final _savingLikes = <int>{};
+
+  @override
+  Future<void> close() async {
+    await _bookmarkSub.cancel();
+    return super.close();
+  }
 
   NoticeListState _list(V5List tab) =>
       tab == V5List.feed ? state.feed : state.bookmarks;
@@ -102,18 +121,23 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     try {
       await _repository.setBookmark(notice.id, saved);
       if (isClosed) return;
-      _requests[V5List.feed]?.bookmarks[notice.id] = saved;
-      _update(V5List.feed, notice.id, (n) => n.copyWith(isBookmarked: saved));
-      if (saved || state.bookmarks.isLoading) {
-        // Insertion position depends on the server's recent ordering.
-        if (state.bookmarks != const NoticeListState.initial()) {
-          await load(V5List.bookmarks);
-        }
-      } else {
-        _update(V5List.bookmarks, notice.id, (_) => null);
-      }
+      await _applyBookmark(notice.id, saved);
     } finally {
       _savingBookmarks.remove(notice.id);
+    }
+  }
+
+  Future<void> _applyBookmark(int id, bool saved) async {
+    if (isClosed) return;
+    _requests[V5List.feed]?.bookmarks[id] = saved;
+    _update(V5List.feed, id, (n) => n.copyWith(isBookmarked: saved));
+    if (saved || state.bookmarks.isLoading) {
+      // Insertion position depends on the server's recent ordering.
+      if (state.bookmarks != const NoticeListState.initial()) {
+        await load(V5List.bookmarks);
+      }
+    } else {
+      _update(V5List.bookmarks, id, (_) => null);
     }
   }
 

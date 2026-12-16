@@ -1,12 +1,15 @@
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -291,6 +294,20 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Title');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.byType(V5Dialog), findsOneWidget);
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      final popButtons = [
+        find.text('임시 저장하고 나가기'),
+        find.text('저장하지 않고 나가기'),
+        find.text('계속 작성하기'),
+      ].map((f) => tester.getRect(find.ancestor(of: f, matching: find.byType(V5Button)))).toList();
+      expect(popButtons[0].height, 52);
+      expect(popButtons[1].height, 52);
+      expect(popButtons[2].height, 52);
+      expect(popButtons[0].left, popButtons[1].left);
+      expect(popButtons[1].left, popButtons[2].left);
+      expect(popButtons[0].bottom, lessThan(popButtons[1].top));
+      expect(popButtons[1].bottom, lessThan(popButtons[2].top));
       await tap(tester, '임시 저장하고 나가기');
       expect(repo.saved!.aiTranslated, isTrue);
       router.push(const NoticeWriteShellRoute());
@@ -455,4 +472,75 @@ void main() {
       expect(repo.requests, isEmpty);
     },
   );
+
+  testWidgets('shared photo note uses dry format and hides when empty', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, 'English');
+    expect(find.textContaining('사진'), findsNothing);
+
+    await router.maybePop();
+    await tester.pumpAndSettle();
+
+    repo.notice = repo.notice.copyWith(
+      imageUrls: ['https://example.invalid/1.png', 'https://example.invalid/2.png', 'https://example.invalid/3.png'],
+    );
+    await open(tester, edit: true);
+    await tap(tester, '영어 공지 작성');
+    expect(find.text('사진 3장'), findsOneWidget);
+    expect(find.textContaining('함께 보여요'), findsNothing);
+  });
+
+  test('shared photo note translations use dry format in all four locales', () async {
+    expect(
+      (await AppLocale.ko.build()).v5.compose.sharedPhotos(count: 3),
+      '사진 3장',
+    );
+    expect(
+      (await AppLocale.en.build()).v5.compose.sharedPhotos(count: 1),
+      '1 photo',
+    );
+    expect(
+      (await AppLocale.en.build()).v5.compose.sharedPhotos(count: 3),
+      '3 photos',
+    );
+    expect(
+      (await AppLocale.jp.build()).v5.compose.sharedPhotos(count: 3),
+      '写真3枚',
+    );
+    expect(
+      (await AppLocale.ru.build()).v5.compose.sharedPhotos(count: 3),
+      '3 фото',
+    );
+  });
+
+  testWidgets('formatting bar link button opens v5 link dialog', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.bySemanticsIdentifier('write.body'));
+    await tester.pumpAndSettle();
+    await typeBody(tester, 'Visit ');
+    final barButtons = find.descendant(
+      of: find.byType(SingleChildScrollView).last,
+      matching: find.byType(GestureDetector),
+    );
+    // 5th button in the formatting bar is Link.
+    await tester.tap(barButtons.at(4));
+    await tester.pumpAndSettle();
+    expect(find.byType(V5DialogFrame), findsOneWidget);
+    expect(find.byType(CupertinoAlertDialog), findsNothing);
+    final inputs = find.descendant(
+      of: find.byType(V5DialogFrame),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(inputs.at(0), 'Ziggle');
+    await tester.enterText(inputs.at(1), 'https://ziggle.gistory.me');
+    await tester.pumpAndSettle();
+    await tap(tester, '추가');
+    expect(find.byType(V5DialogFrame), findsNothing);
+    final editor = tester.widget<QuillEditor>(find.byType(QuillEditor));
+    expect(editor.controller.document.toPlainText(), contains('Ziggle'));
+  });
 }

@@ -6,7 +6,10 @@
       "englishHint": "英語版は任意です。\n作成せずに投稿できます。",
       "startAi": "AI翻訳で始める",
       "manual": "自分で書く",
-      "sharedPhotos": "韓国語版と写真${count}枚を共有します",
+      "sharedPhotos(plural, param=count)": {
+        "one": "写真${count}枚",
+        "other": "写真${count}枚"
+      },
       "removeEnglish": "英語版を削除",
       "aiDraft": "AI翻訳の下書きです",
       "aiCheck": "投稿前に内容を確認してください",
@@ -46,6 +49,8 @@
     "sendNow": "通知を送る",
     "deleteTitle": "お知らせを削除しますか？",
     "deleteDescription": "削除したお知らせは元に戻せません。",
+    "logoutTitle": "ログアウトしますか？",
+    "bookmark": "ブックマーク",
     "useV5": "新しいUIを使う",
     "all": "すべて",
     "academic": "学事・ハウス",

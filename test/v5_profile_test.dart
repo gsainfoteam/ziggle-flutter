@@ -1,4 +1,5 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,6 +10,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart';
+import 'package:ziggle/app/modules/auth/presentation/pages/withdraw_page.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_navigation_bar.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -333,13 +337,74 @@ void main() {
     expect(webAuth.urls, ['https://account.gistory.me/']);
 
     await tester.tap(find.text('로그아웃'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(V5Dialog), findsOneWidget);
+    expect(find.text('로그아웃할까요?'), findsOneWidget);
+    final confirmButton = tester.widget<V5Button>(
+      find.ancestor(
+        of: find.descendant(
+          of: find.byType(V5Dialog),
+          matching: find.text('로그아웃'),
+        ),
+        matching: find.byType(V5Button),
+      ),
+    );
+    expect(confirmButton.style, V5ButtonStyle.primary);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(authRepository.logouts, 0);
+
+    await tester.tap(find.text('로그아웃'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(V5Dialog), matching: find.text('로그아웃')),
+    );
+    await tester.pumpAndSettle();
     expect(authRepository.logouts, 1);
 
     await tester.tap(find.text('회원 탈퇴'));
     await tester.pumpAndSettle();
     expect(find.text(WithdrawRoute.name), findsOneWidget);
   });
+
+  for (final v5 in [true, false]) {
+    testWidgets('withdraw confirmation uses v5 dialog only in v5 mode ($v5)', (
+      tester,
+    ) async {
+      settings.useV5 = v5;
+      await pump(tester, const WithdrawPage(), settle: false);
+      await tester.tap(find.text('탈퇴하기'), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(V5Dialog), v5 ? findsOneWidget : findsNothing);
+      expect(
+        find.byType(CupertinoAlertDialog),
+        v5 ? findsNothing : findsOneWidget,
+      );
+      if (v5) {
+        final dangerButton = tester.widget<V5Button>(
+          find.ancestor(
+            of: find.descendant(
+              of: find.byType(V5Dialog),
+              matching: find.text('탈퇴하기'),
+            ),
+            matching: find.byType(V5Button),
+          ),
+        );
+        expect(dangerButton.style, V5ButtonStyle.danger);
+      }
+      await tester.tap(
+        find.descendant(
+          of: v5 ? find.byType(V5Dialog) : find.byType(CupertinoAlertDialog),
+          matching: find.text('취소'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(V5Dialog), findsNothing);
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+    });
+  }
 
   testWidgets('settings turns notifications on and shows the version', (
     tester,

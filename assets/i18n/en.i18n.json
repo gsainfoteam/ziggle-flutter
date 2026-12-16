@@ -6,7 +6,10 @@
       "englishHint": "An English version is optional.\nYou can publish without one.",
       "startAi": "Start with an AI translation",
       "manual": "Write it myself",
-      "sharedPhotos": "Photos shared with the Korean version: ${count}",
+      "sharedPhotos(plural, param=count)": {
+        "one": "${count} photo",
+        "other": "${count} photos"
+      },
       "removeEnglish": "Remove English version",
       "aiDraft": "AI-translated draft",
       "aiCheck": "Review before publishing.",
@@ -46,6 +49,8 @@
     "sendNow": "Send notification",
     "deleteTitle": "Delete this notice?",
     "deleteDescription": "You can’t undo this action.",
+    "logoutTitle": "Log out?",
+    "bookmark": "Bookmark",
     "useV5": "Use new UI",
     "all": "All",
     "academic": "Academic · House",

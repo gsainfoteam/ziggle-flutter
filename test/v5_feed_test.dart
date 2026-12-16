@@ -237,11 +237,54 @@ void main() {
         ),
       ),
     );
-    for (final name in ['like', 'bookmark', 'share']) {
-      await tester.tap(find.bySemanticsIdentifier('notice.card.0.$name'));
-    }
+    final likeRect = tester.getRect(
+      find.bySemanticsIdentifier('notice.card.0.like'),
+    );
+    final bookmarkRect = tester.getRect(
+      find.bySemanticsIdentifier('notice.card.0.bookmark'),
+    );
+    final shareRect = tester.getRect(
+      find.bySemanticsIdentifier('notice.card.0.share'),
+    );
+    expect(likeRect.width, greaterThanOrEqualTo(48));
+    expect(likeRect.height, greaterThanOrEqualTo(48));
+    expect(bookmarkRect.size, const Size(48, 48));
+    expect(shareRect.size, const Size(48, 48));
+    expect(bookmarkRect.right, lessThanOrEqualTo(shareRect.left));
+
+    await tester.tapAt(likeRect.topLeft + const Offset(4, 4));
+    await tester.tapAt(bookmarkRect.topLeft + const Offset(4, 4));
+    await tester.tapAt(shareRect.bottomRight - const Offset(4, 4));
     await tester.tap(find.text('2024 seminar'));
     expect(actions, ['like', 'bookmark', 'share', 'open']);
+  });
+
+  testWidgets('category tab widths and positions stay fixed across switches', (
+    tester,
+  ) async {
+    await cubit.load(V5List.feed);
+    await tester.pumpWidget(app(const V5FeedPage()));
+    final labels = ['전체', '학사 · 하우스', '모집', '행사', '일반', '마감임박'];
+    Finder tabBox(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byType(GestureDetector),
+    );
+    Map<String, Rect> measure() => {
+      for (final label in labels) label: tester.getRect(tabBox(label)),
+    };
+    final initial = measure();
+    for (final rect in initial.values) {
+      expect(rect.width, greaterThanOrEqualTo(80));
+    }
+    for (final label in ['모집', '행사', '일반', '학사 · 하우스', '전체']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      final current = measure();
+      for (final key in labels) {
+        expect(current[key]!.width, initial[key]!.width);
+        expect(current[key]!.left, initial[key]!.left);
+      }
+    }
   });
 
   testWidgets('search handles entry, results, empty results and clear', (

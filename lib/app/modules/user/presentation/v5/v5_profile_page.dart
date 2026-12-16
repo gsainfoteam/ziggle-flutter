@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -123,7 +124,12 @@ class V5ProfilePage extends StatelessWidget {
                     V5MenuRow(
                       icon: icons.logout,
                       title: context.t.user.account.logout,
-                      onTap: () {
+                      onTap: () async {
+                        final confirmed = await V5Dialog(
+                          title: copy.logoutTitle,
+                          confirmLabel: context.t.user.account.logout,
+                        ).show(context);
+                        if (!confirmed || !context.mounted) return;
                         AnalyticsRepository.click(
                           const AnalyticsEvent.profileLogout(
                             PageSource.profile,

@@ -57,69 +57,81 @@ class V5NoticeCard extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: DecoratedBox(
           decoration: V5.card,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            icons.author.svg(),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                notice.group?.name ?? notice.author.name,
-                                style: V5.label14.copyWith(color: V5.gray600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              preview
-                                  ? context.t.v5.compose.justNow
-                                  : notice.createdAt.getTimeAgo(context),
-                              style: V5.caption12.copyWith(color: V5.gray400),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if ((previewDeadline ?? notice.currentDeadline)
-                          case final deadline?) ...[
-                        const SizedBox(width: 8),
-                        V5DeadlineChip(deadline),
-                      ],
-                    ],
-                  ),
-                ),
-                Column(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: images.isEmpty ? 6 : 12,
+                  spacing: 12,
                   children: [
-                    Text(
-                      notice.titles.current,
-                      style: V5.title18,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 24),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                icons.author.svg(),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    notice.group?.name ?? notice.author.name,
+                                    style: V5.label14.copyWith(
+                                      color: V5.gray600,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  preview
+                                      ? context.t.v5.compose.justNow
+                                      : notice.createdAt.getTimeAgo(context),
+                                  style: V5.caption12.copyWith(
+                                    color: V5.gray400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if ((previewDeadline ?? notice.currentDeadline)
+                              case final deadline?) ...[
+                            const SizedBox(width: 8),
+                            V5DeadlineChip(deadline),
+                          ],
+                        ],
+                      ),
                     ),
-                    if (images.isEmpty)
-                      Text(
-                        previewBody ?? notice.contents.current,
-                        style: V5.caption12.copyWith(color: V5.gray400),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    else
-                      _Thumbnails(images),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: images.isEmpty ? 6 : 12,
+                      children: [
+                        Text(
+                          notice.titles.current,
+                          style: V5.title18,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (images.isEmpty)
+                          Text(
+                            previewBody ?? notice.contents.current,
+                            style: V5.caption12.copyWith(color: V5.gray400),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        else
+                          _Thumbnails(images),
+                      ],
+                    ),
                   ],
                 ),
-                Row(
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: Row(
                   children: [
                     Semantics(
                       identifier: '$id.like',
@@ -129,28 +141,39 @@ class V5NoticeCard extends StatelessWidget {
                       child: GestureDetector(
                         onTap: onLike,
                         behavior: HitTestBehavior.opaque,
-                        child: Row(
-                          spacing: 4,
-                          children: [
-                            SizedBox(
-                              width: 20,
-                              height: 24,
-                              child: Center(
-                                child: (liked ? icons.fire : icons.fireEmpty)
-                                    .svg(),
-                              ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 14, right: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: Center(
+                                    child:
+                                        (liked ? icons.fire : icons.fireEmpty)
+                                            .svg(height: liked ? 24 : 22),
+                                  ),
+                                ),
+                                Text(
+                                  preview ? '0' : '${notice.likes}',
+                                  style: const TextStyle(
+                                    fontFamily: FontFamily.bithumbGothic,
+                                    fontWeight: FontWeight.w700,
+                                    fontStyle: FontStyle.italic,
+                                    fontSize: 16,
+                                    color: V5.gray900,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              preview ? '0' : '${notice.likes}',
-                              style: const TextStyle(
-                                fontFamily: FontFamily.bithumbGothic,
-                                fontWeight: FontWeight.w700,
-                                fontStyle: FontStyle.italic,
-                                fontSize: 16,
-                                color: V5.gray900,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -163,16 +186,16 @@ class V5NoticeCard extends StatelessWidget {
                       child: GestureDetector(
                         onTap: onBookmark,
                         behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child:
+                                (!preview && notice.isBookmarked
+                                        ? icons.bookmark
+                                        : icons.bookmarkEmpty)
+                                    .svg(width: 24, height: 24),
                           ),
-                          child:
-                              (!preview && notice.isBookmarked
-                                      ? icons.bookmark
-                                      : icons.bookmarkEmpty)
-                                  .svg(),
                         ),
                       ),
                     ),
@@ -183,16 +206,19 @@ class V5NoticeCard extends StatelessWidget {
                       child: GestureDetector(
                         onTap: onShare,
                         behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
-                          child: icons.share.svg(),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: icons.share.svg(width: 24, height: 24),
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

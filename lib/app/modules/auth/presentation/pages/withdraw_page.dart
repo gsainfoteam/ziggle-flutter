@@ -59,6 +59,7 @@ class _Layout extends StatelessWidget {
                 onPressed: () => context.showDialog(
                   title: context.t.user.withdraw.title,
                   content: context.t.user.withdraw.confirm,
+                  confirmLabel: context.t.user.withdraw.actions.withdraw,
                   onConfirm: (c) async {
                     final router = context.router;
                     final bloc = context.read<UserBloc>();

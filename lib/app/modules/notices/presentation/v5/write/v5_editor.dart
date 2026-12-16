@@ -1,12 +1,12 @@
 import 'dart:io';
 
 import 'package:dotted_border/dotted_border.dart';
-import 'package:flutter/cupertino.dart' show showCupertinoDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
-import 'package:ziggle/app/modules/notices/presentation/widgets/link_dialog.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
 
@@ -305,12 +305,12 @@ class V5FormatBar extends StatelessWidget {
                     icons.formatLink,
                     QuillTextLink.isSelected(controller),
                     () async {
-                      final link = await showCupertinoDialog<QuillTextLink>(
-                        context: context,
+                      final link = await showV5Dialog<QuillTextLink>(
+                        context,
                         barrierDismissible: true,
-                        builder: (_) => LinkDialog(controller: controller),
+                        builder: (_) => _V5LinkDialog(controller: controller),
                       );
-                      if (context.mounted) link?.submit(controller);
+                      link?.submit(controller);
                     },
                   ),
                   toggle(Attribute.ul, icons.bullet),
@@ -327,6 +327,118 @@ class V5FormatBar extends StatelessWidget {
             icons.keyboardDown,
             false,
             () => FocusScope.of(context).unfocus(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final _v5LinkRegExp = RegExp(
+  r'^https?:\/\/[\w\-]+(\.[\w\-]+)*(:\d+)?([\/\?#].*)?$',
+  caseSensitive: false,
+);
+
+class _V5LinkDialog extends StatefulWidget {
+  const _V5LinkDialog({required this.controller});
+  final QuillController controller;
+
+  @override
+  State<_V5LinkDialog> createState() => _V5LinkDialogState();
+}
+
+class _V5LinkDialogState extends State<_V5LinkDialog> {
+  late final _initial = QuillTextLink.prepare(widget.controller);
+  late final _text = TextEditingController(text: _initial.text);
+  late final _link = TextEditingController(text: _initial.link ?? '');
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _link.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String hint, {
+    TextInputType? keyboardType,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: V5.gray100,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      onChanged: (_) => setState(() {}),
+      style: V5.body15,
+      cursorColor: V5.orange500,
+      decoration: InputDecoration.collapsed(
+        hintText: hint,
+        hintStyle: V5.body15.copyWith(color: V5.gray400),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.t.notice.write.link;
+    final hasLink = _initial.link != null;
+    final valid =
+        _text.text.isNotEmpty &&
+        _link.text.isNotEmpty &&
+        _v5LinkRegExp.hasMatch(_link.text);
+    return V5DialogFrame(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 20,
+        children: [
+          Text(
+            labels.link,
+            textAlign: TextAlign.center,
+            style: V5.label16Semi,
+          ),
+          Column(
+            spacing: 8,
+            children: [
+              _field(_text, labels.text),
+              _field(_link, labels.link, keyboardType: TextInputType.url),
+            ],
+          ),
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: hasLink
+                    ? V5Button(
+                        label: labels.remove,
+                        style: V5ButtonStyle.danger,
+                        onPressed: () => Navigator.pop(
+                          context,
+                          QuillTextLink(_text.text, null),
+                        ),
+                      )
+                    : V5Button(
+                        label: context.t.common.cancel,
+                        style: V5ButtonStyle.outline,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+              ),
+              Expanded(
+                child: V5Button(
+                  label: hasLink ? labels.change : labels.add,
+                  onPressed: valid
+                      ? () => Navigator.pop(
+                          context,
+                          QuillTextLink(_text.text, _link.text),
+                        )
+                      : null,
+                ),
+              ),
+            ],
           ),
         ],
       ),

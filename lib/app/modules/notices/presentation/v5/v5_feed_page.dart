@@ -78,9 +78,7 @@ class V5FeedPage extends StatelessWidget {
                             context.read<V5FeedCubit>().select(tab.key),
                         child: Container(
                           alignment: Alignment.center,
-                          constraints: BoxConstraints(
-                            minWidth: tab.key == category ? 80 : 0,
-                          ),
+                          constraints: const BoxConstraints(minWidth: 80),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
                             vertical: 12,
