@@ -154,7 +154,6 @@ class V5DetailActions extends StatelessWidget {
           const Divider(height: 1, thickness: 1, color: V5.gray200),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 32,
             children: [
               _ActionCircle(
                 identifier: 'notice.detail.bookmark',
@@ -290,6 +289,10 @@ class _ActionCircle extends StatelessWidget {
   final VoidCallback onPressed;
   final bool? selected;
 
+  // Fixed 84pt slot = 52pt circle + 32pt circle-to-circle gap, keeping the
+  // center action aligned to screen center regardless of label widths.
+  static const _slotWidth = 84.0;
+
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: identifier,
@@ -299,22 +302,31 @@ class _ActionCircle extends StatelessWidget {
       onPressed: onPressed,
       behavior: HitTestBehavior.opaque,
       haptic: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: V5.gray100,
-              shape: BoxShape.circle,
+      child: SizedBox(
+        width: _slotWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          spacing: 6,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: V5.gray100,
+                shape: BoxShape.circle,
+              ),
+              child: icon.svg(width: 22, height: 22),
             ),
-            child: icon.svg(width: 22, height: 22),
-          ),
-          Text(label, style: V5.caption13.copyWith(color: V5.gray900)),
-        ],
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: V5.caption13.copyWith(color: V5.gray900),
+            ),
+          ],
+        ),
       ),
     ),
   );

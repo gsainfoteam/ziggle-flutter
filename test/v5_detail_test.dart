@@ -442,7 +442,13 @@ void main() {
 
     final bookmark = find.bySemanticsIdentifier('notice.detail.bookmark');
     final share = find.bySemanticsIdentifier('notice.detail.share');
+    final copy = find.bySemanticsIdentifier('notice.detail.copy');
     expect(tester.getSize(bookmark).height, tester.getSize(share).height);
+    expect(tester.getCenter(share).dx, closeTo(tester.getCenter(flame).dx, 0.5));
+    expect(
+      tester.getCenter(share).dx - tester.getCenter(bookmark).dx,
+      closeTo(tester.getCenter(copy).dx - tester.getCenter(share).dx, 0.5),
+    );
     expect(tester.widget<Semantics>(bookmark).properties.selected, isFalse);
 
     await tap(tester, bookmark);
