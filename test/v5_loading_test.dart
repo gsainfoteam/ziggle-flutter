@@ -8,9 +8,12 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
+import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/tag_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/draft_save_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
@@ -136,4 +139,57 @@ void main() {
     expect(find.byType(V5LoadingIndicator), findsOneWidget);
     expect(tester.getSize(find.byType(V5LoadingIndicator)), const Size(24, 24));
   });
+
+  testWidgets(
+    'v5 feed uses V5SliverRefreshControl with match.lottie instead of RefreshIndicator',
+    (tester) async {
+      final repo = _SlowRepo();
+      final cubit = V5FeedCubit(repo);
+      addTearDown(cubit.close);
+      unawaited(cubit.load(V5List.feed));
+      final sample = NoticeModel(
+        id: 1,
+        views: 1,
+        createdAt: DateTime.now(),
+        title: '공지',
+        content: '<p>본문</p>',
+        reactions: const [],
+        author: const AuthorModel(name: '인포팀', uuid: 'u1'),
+        category: NoticeCategory.recruit,
+        publishedAt: DateTime.now(),
+      );
+      repo.noticesCompleter.complete(
+        NoticeListEntity(total: 1, list: [sample]),
+      );
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: BlocProvider.value(
+                value: cubit,
+                child: const V5NoticeList(tab: V5List.feed),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RefreshIndicator), findsNothing);
+      expect(
+        find.byType(V5SliverRefreshControl, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.byType(AnimatedSwitcher), findsWidgets);
+
+      // Dragging down reveals V5LoadingIndicator (match.lottie).
+      final gesture = await tester.startGesture(const Offset(200, 200));
+      await gesture.moveBy(const Offset(0, 140));
+      await tester.pump();
+      expect(find.byType(V5LoadingIndicator), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    },
+  );
 }

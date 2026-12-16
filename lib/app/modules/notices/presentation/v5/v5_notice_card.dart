@@ -243,23 +243,16 @@ class _Thumbnails extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: radius,
-                  child: Image(
+                  child: V5SkeletonImage(
                     width: size,
                     height: size,
+                    radius: 4,
                     fit: BoxFit.cover,
                     image: CoverResizeImage(
                       image,
                       width: pixels,
                       height: pixels,
                     ),
-                    frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
-                      if (wasSynchronouslyLoaded || frame != null) return child;
-                      return V5SkeletonBox(
-                        width: size,
-                        height: size,
-                        radius: 4,
-                      );
-                    },
                     errorBuilder: (_, _, _) => SizedBox.square(
                       dimension: size,
                       child: const ColoredBox(color: V5.gray100),

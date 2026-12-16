@@ -66,42 +66,50 @@ class _V5NoticeListState extends State<V5NoticeList> {
     final state = context.select(
       (V5FeedCubit c) => bookmarks ? c.state.bookmarks : c.state.feed,
     );
-    if (state.showLoading || state == const NoticeListState.initial()) {
-      return V5FeedSkeleton(bookmarks: bookmarks);
-    }
+    final loading =
+        state.showLoading || state == const NoticeListState.initial();
     final failed = state.mapOrNull(error: (_) => true) ?? false;
-    return RefreshIndicator.adaptive(
-      onRefresh: () {
-        V5Haptics.refresh();
-        return cubit.load(tab);
-      },
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (notification) {
-          // Removing bookmarks can leave a page too short to scroll.
-          if (!failed &&
-              notification.metrics.maxScrollExtent == 0 &&
-              state.notices.isNotEmpty) {
-            cubit.load(tab, more: true);
-          }
-          return false;
-        },
-        child: InfiniteScroll(
-          controller: _controller,
-          onLoadMore: () {
-            if (!failed) cubit.load(tab, more: true);
-          },
-          slivers: [
-            if (state.notices.isEmpty && !failed)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                // The 393 × 852 reference places the icon at y=320.
-                child: Align(
-                  alignment: const Alignment(0, -0.32),
-                  child: bookmarks
-                      ? const _EmptyBookmarks()
-                      : Text(context.t.v5.empty, style: V5.label16),
+    return AnimatedSwitcher(
+      duration: V5SkeletonImage.fadeDuration,
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: loading
+          ? V5FeedSkeleton(
+              key: const ValueKey('skeleton'),
+              bookmarks: bookmarks,
+            )
+          : NotificationListener<ScrollMetricsNotification>(
+              key: const ValueKey('content'),
+              onNotification: (notification) {
+                // Removing bookmarks can leave a page too short to scroll.
+                if (!failed &&
+                    notification.metrics.maxScrollExtent == 0 &&
+                    state.notices.isNotEmpty) {
+                  cubit.load(tab, more: true);
+                }
+                return false;
+              },
+              child: InfiniteScroll(
+                controller: _controller,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-              ),
+                onLoadMore: () {
+                  if (!failed) cubit.load(tab, more: true);
+                },
+                slivers: [
+                  V5SliverRefreshControl(onRefresh: () => cubit.load(tab)),
+                  if (state.notices.isEmpty && !failed)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      // The 393 × 852 reference places the icon at y=320.
+                      child: Align(
+                        alignment: const Alignment(0, -0.32),
+                        child: bookmarks
+                            ? const _EmptyBookmarks()
+                            : Text(context.t.v5.empty, style: V5.label16),
+                      ),
+                    ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(16, bookmarks ? 8 : 9, 16, 0),
               sliver: SliverList.separated(

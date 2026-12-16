@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
@@ -194,25 +195,35 @@ class _Results extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<NoticeListBloc, NoticeListState>(
       builder: (context, state) {
+        final Widget body;
         if (state.showLoading || state == const NoticeListState.initial()) {
-          return const V5SearchSkeleton();
-        }
-        if (state.mapOrNull(error: (_) => true) ?? false) {
-          return Center(
+          body = const V5SearchSkeleton(key: ValueKey('skeleton'));
+        } else if (state.mapOrNull(error: (_) => true) ?? false) {
+          body = Center(
+            key: const ValueKey('error'),
             child: TextButton(
               onPressed: () => NoticeListBloc.refresh(context),
               child: Text(context.t.v5.retry),
             ),
           );
-        }
-        if (state.notices.isEmpty) return _EmptySearch(query: query);
-        return RefreshIndicator.adaptive(
-          onRefresh: () => NoticeListBloc.refresh(context),
-          child: InfiniteScroll(
+        } else if (state.notices.isEmpty) {
+          body = KeyedSubtree(
+            key: const ValueKey('empty'),
+            child: _EmptySearch(query: query),
+          );
+        } else {
+          body = InfiniteScroll(
+            key: const ValueKey('results'),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             onLoadMore: () => context.read<NoticeListBloc>().add(
               const NoticeListEvent.loadMore(),
             ),
             slivers: [
+              V5SliverRefreshControl(
+                onRefresh: () => NoticeListBloc.refresh(context),
+              ),
               const SliverToBoxAdapter(child: SizedBox(height: 4)),
               SliverList.builder(
                 itemCount: state.notices.length,
@@ -256,7 +267,13 @@ class _Results extends StatelessWidget {
                 },
               ),
             ],
-          ),
+          );
+        }
+        return AnimatedSwitcher(
+          duration: V5SkeletonImage.fadeDuration,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          child: body,
         );
       },
     );

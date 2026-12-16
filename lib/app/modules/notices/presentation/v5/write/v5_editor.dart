@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -252,25 +253,15 @@ class _PhotoStripState extends State<_PhotoStrip> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: Image(
+                child: V5SkeletonImage(
                   image: ResizeImage(
                     image,
                     width: (76 * MediaQuery.devicePixelRatioOf(context)).ceil(),
                   ),
                   width: 76,
                   height: 76,
+                  radius: 10,
                   fit: BoxFit.cover,
-                  frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
-                    if (wasSynchronouslyLoaded || frame != null) return child;
-                    return const SizedBox(
-                      width: 76,
-                      height: 76,
-                      child: ColoredBox(
-                        color: V5.gray50,
-                        child: Center(child: V5LoadingIndicator(size: 28)),
-                      ),
-                    );
-                  },
                 ),
               ),
               if (!widget.editing)

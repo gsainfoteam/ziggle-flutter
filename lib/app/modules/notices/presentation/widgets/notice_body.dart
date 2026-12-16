@@ -30,6 +30,7 @@ class NoticeBody extends StatefulWidget {
 class _NoticeBodyState extends State<NoticeBody> {
   double _height = 1;
   bool _loaded = false;
+  bool _skeletonDismissed = false;
   final _completer = Completer<void>();
   InAppWebViewController? _controller;
 
@@ -259,13 +260,29 @@ class _NoticeBodyState extends State<NoticeBody> {
     );
     if (widget.placeholderBuilder case final builder?) {
       // Keep the Stack structure constant so InAppWebView stays mounted at
-      // index 0 when the skeleton hides; unwrapping Stack disposes the
+      // index 0 while the skeleton fades out; unwrapping Stack disposes the
       // PlatformView and recreates it without its JS Resize handler.
       return Stack(
         children: [
           webView,
-          if (!_loaded)
-            ColoredBox(color: Palette.white, child: builder(true)),
+          if (!_skeletonDismissed)
+            IgnorePointer(
+              ignoring: _loaded,
+              child: AnimatedOpacity(
+                opacity: _loaded ? 0 : 1,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+                onEnd: () {
+                  if (_loaded && mounted) {
+                    setState(() => _skeletonDismissed = true);
+                  }
+                },
+                child: ColoredBox(
+                  color: Palette.white,
+                  child: builder(!_loaded),
+                ),
+              ),
+            ),
         ],
       );
     }

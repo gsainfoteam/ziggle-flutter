@@ -275,3 +275,70 @@ class V5DetailBodySkeleton extends StatelessWidget {
     ),
   );
 }
+
+/// Image loader that shows a shimmering [V5SkeletonBox] while decoding/fetching
+/// and crossfades smoothly into the loaded image over 250ms.
+class V5SkeletonImage extends StatelessWidget {
+  const V5SkeletonImage({
+    super.key,
+    required this.image,
+    required this.fit,
+    this.width,
+    this.height,
+    this.radius = 6,
+    this.placeholderAspectRatio,
+    this.errorBuilder,
+  });
+
+  static const fadeDuration = Duration(milliseconds: 250);
+
+  final ImageProvider image;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final double radius;
+  final double? placeholderAspectRatio;
+  final ImageErrorWidgetBuilder? errorBuilder;
+
+  @override
+  Widget build(BuildContext context) => Image(
+    image: image,
+    width: width,
+    height: height,
+    fit: fit,
+    errorBuilder: errorBuilder,
+    frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+      if (wasSynchronouslyLoaded) return child;
+      final loaded = frame != null;
+      final placeholder = placeholderAspectRatio != null
+          ? AspectRatio(
+              aspectRatio: placeholderAspectRatio!,
+              child: V5SkeletonBox(radius: radius),
+            )
+          : V5SkeletonBox(width: width, height: height, radius: radius);
+      final switcher = AnimatedSwitcher(
+        duration: fadeDuration,
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: placeholderAspectRatio != null
+              ? Alignment.topCenter
+              : Alignment.center,
+          children: [...previousChildren, ?currentChild],
+        ),
+        child: loaded
+            ? KeyedSubtree(key: const ValueKey('image'), child: child)
+            : KeyedSubtree(key: const ValueKey('skeleton'), child: placeholder),
+      );
+      if (placeholderAspectRatio != null) {
+        return AnimatedSize(
+          duration: fadeDuration,
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: switcher,
+        );
+      }
+      return switcher;
+    },
+  );
+}

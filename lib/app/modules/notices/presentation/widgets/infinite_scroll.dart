@@ -7,12 +7,14 @@ class InfiniteScroll extends StatelessWidget {
     required this.slivers,
     this.threshold = 200,
     this.controller,
+    this.physics,
   });
 
   final VoidCallback onLoadMore;
   final List<Widget> slivers;
   final int threshold;
   final ScrollController? controller;
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +23,7 @@ class InfiniteScroll extends StatelessWidget {
       onLoadMore: onLoadMore,
       slivers: slivers,
       threshold: threshold,
+      physics: physics,
     );
   }
 }
@@ -31,12 +34,14 @@ class _Inner extends StatefulWidget {
     required this.slivers,
     this.threshold = 200,
     required this.controller,
+    this.physics,
   });
 
   final ScrollController controller;
   final VoidCallback onLoadMore;
   final List<Widget> slivers;
   final int threshold;
+  final ScrollPhysics? physics;
 
   @override
   State<_Inner> createState() => _InnerState();
@@ -69,7 +74,7 @@ class _InnerState extends State<_Inner> {
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
-      physics: AlwaysScrollableScrollPhysics(),
+      physics: widget.physics ?? const AlwaysScrollableScrollPhysics(),
       controller: widget.controller,
       slivers: widget.slivers,
     );

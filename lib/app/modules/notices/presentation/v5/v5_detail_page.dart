@@ -381,16 +381,11 @@ class _Photo extends StatelessWidget {
           borderRadius: radius,
           child: Hero(
             tag: NoticeImageHeroTag(images[index]),
-            child: Image(
+            child: V5SkeletonImage(
               image: noticeImagePreview(context, images[index]),
               fit: BoxFit.cover,
-              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
-                if (wasSynchronouslyLoaded || frame != null) return child;
-                return const AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: V5SkeletonBox(radius: 10),
-                );
-              },
+              radius: 10,
+              placeholderAspectRatio: 16 / 10,
             ),
           ),
         ),
