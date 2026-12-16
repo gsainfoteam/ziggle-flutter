@@ -15,7 +15,7 @@ types:
         index: 2
   NoticeWriteDraftModel:
     typeId: 2
-    nextIndex: 5
+    nextIndex: 6
     fields:
       titles:
         index: 0
@@ -27,6 +27,8 @@ types:
         index: 3
       deadline:
         index: 4
+      aiTranslated:
+        index: 5
   Language:
     typeId: 3
     nextIndex: 2

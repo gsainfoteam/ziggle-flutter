@@ -11,12 +11,14 @@ class V5Dialog extends StatelessWidget {
     required this.description,
     required this.confirmLabel,
     this.danger = false,
+    this.alert = false,
   });
 
   final String title;
   final String description;
   final String confirmLabel;
   final bool danger;
+  final bool alert;
 
   Future<bool> show(BuildContext context) async =>
       await showGeneralDialog<bool>(
@@ -41,7 +43,7 @@ class V5Dialog extends StatelessWidget {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            spacing: 20,
+            spacing: alert ? 16 : 20,
             children: [
               Column(
                 spacing: 6,
@@ -61,13 +63,14 @@ class V5Dialog extends StatelessWidget {
               Row(
                 spacing: 8,
                 children: [
-                  Expanded(
-                    child: V5Button(
-                      label: context.t.common.cancel,
-                      style: V5ButtonStyle.outline,
-                      onPressed: () => Navigator.pop(context, false),
+                  if (!alert)
+                    Expanded(
+                      child: V5Button(
+                        label: context.t.common.cancel,
+                        style: V5ButtonStyle.outline,
+                        onPressed: () => Navigator.pop(context, false),
+                      ),
                     ),
-                  ),
                   Expanded(
                     child: V5Button(
                       label: confirmLabel,

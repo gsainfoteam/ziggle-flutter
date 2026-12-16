@@ -2,10 +2,17 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/cupertino.dart' hide CupertinoSheetRoute;
+import 'package:flutter/services.dart';
 import 'package:sheet/route.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_additional_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_compose_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_edit_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_options_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_preview_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_tags_page.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -129,6 +136,17 @@ class AppRouter extends RootStackRouter {
     });
   }
 
+  // Routes are cached. Resolve the current mode only when a page opens.
+  PageInfo _withV5(PageInfo original, Widget Function(RouteData) build) =>
+      original.copyWith(
+        builder: (data) => UiMode.useV5
+            ? AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.dark,
+                child: build(data),
+              )
+            : original.builder(data),
+      );
+
   @override
   List<AutoRoute> get routes {
     return [
@@ -160,18 +178,39 @@ class AppRouter extends RootStackRouter {
         path: '/write',
         page: NoticeWriteShellRoute.page,
         children: [
-          AutoRoute(path: '', page: NoticeWriteBodyRoute.page),
+          AutoRoute(
+            path: '',
+            page: _withV5(
+              NoticeWriteBodyRoute.page,
+              (_) => const V5ComposePage(),
+            ),
+          ),
           CustomRoute(
             path: 'config',
-            page: NoticeWriteConfigRoute.page,
+            page: _withV5(
+              NoticeWriteConfigRoute.page,
+              (_) => const V5OptionsPage(),
+            ),
             customRouteBuilder: _extendedRoute,
           ),
           CustomRoute(
             page: NoticeWriteSheetShellRoute.page,
             customRouteBuilder: _sheetRoute,
             children: [
-              AutoRoute(path: 'tags', page: NoticeWriteSelectTagsRoute.page),
-              AutoRoute(path: 'preview', page: NoticeWritePreviewRoute.page),
+              AutoRoute(
+                path: 'tags',
+                page: _withV5(
+                  NoticeWriteSelectTagsRoute.page,
+                  (_) => const V5TagsPage(),
+                ),
+              ),
+              AutoRoute(
+                path: 'preview',
+                page: _withV5(
+                  NoticeWritePreviewRoute.page,
+                  (_) => const V5PreviewPage(),
+                ),
+              ),
               AutoRoute(path: 'consent', page: NoticeWriteConsentRoute.page),
             ],
           ),
@@ -184,11 +223,7 @@ class AppRouter extends RootStackRouter {
         children: [
           AutoRoute(
             path: '',
-            page: DetailRoute.page.copyWith(
-              builder: (data) => UiMode.useV5
-                  ? const V5DetailPage()
-                  : DetailRoute.page.builder(data),
-            ),
+            page: _withV5(DetailRoute.page, (_) => const V5DetailPage()),
           ),
           AutoRoute(
             path: 'edit',
@@ -196,17 +231,35 @@ class AppRouter extends RootStackRouter {
             children: [
               CustomRoute(
                 path: '',
-                page: NoticeEditRoute.page,
+                page: _withV5(NoticeEditRoute.page, (_) => const V5EditPage()),
                 customRouteBuilder: _extendedRoute,
               ),
-              AutoRoute(path: 'body', page: NoticeEditBodyRoute.page),
+              AutoRoute(
+                path: 'body',
+                page: _withV5(
+                  NoticeEditBodyRoute.page,
+                  (data) => V5ComposePage.edit(
+                    showEnglish: data
+                        .argsAs<NoticeEditBodyRouteArgs>(
+                          orElse: () => const NoticeEditBodyRouteArgs(),
+                        )
+                        .showEnglish,
+                  ),
+                ),
+              ),
               AutoRoute(
                 path: 'additional',
-                page: WriteAdditionalNoticeRoute.page,
+                page: _withV5(
+                  WriteAdditionalNoticeRoute.page,
+                  (_) => const V5AdditionalPage(),
+                ),
               ),
               CustomRoute(
                 path: 'preview',
-                page: NoticeEditPreviewRoute.page,
+                page: _withV5(
+                  NoticeEditPreviewRoute.page,
+                  (_) => const V5PreviewPage(editing: true),
+                ),
                 customRouteBuilder: _sheetRoute,
               ),
             ],

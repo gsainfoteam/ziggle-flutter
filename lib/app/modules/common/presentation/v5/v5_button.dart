@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
+import 'package:ziggle/gen/assets.gen.dart';
 
 import 'v5_style.dart';
 
@@ -18,11 +19,13 @@ class V5Button extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon,
     this.style = V5ButtonStyle.primary,
     this.size = V5ButtonSize.large,
   });
 
   final String label;
+  final SvgGenImage? icon;
   final VoidCallback? onPressed;
   final V5ButtonStyle style;
   final V5ButtonSize size;
@@ -30,6 +33,8 @@ class V5Button extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const white = Color(0xffffffff);
+    final small = size == V5ButtonSize.small;
+    final disabled = onPressed == null;
     final outline = style == V5ButtonStyle.outline;
     return SizedBox(
       height: size.height,
@@ -40,22 +45,44 @@ class V5Button extends StatelessWidget {
           onPressed: onPressed,
           behavior: HitTestBehavior.opaque,
           decoration: BoxDecoration(
-            color: switch (style) {
-              V5ButtonStyle.primary => V5.gray900,
-              V5ButtonStyle.outline => white,
-              V5ButtonStyle.danger => V5.orange500,
-            },
+            color: disabled
+                ? V5.gray200
+                : switch (style) {
+                    V5ButtonStyle.primary => V5.gray900,
+                    V5ButtonStyle.outline => white,
+                    V5ButtonStyle.danger => V5.orange500,
+                  },
             border: outline ? Border.all(color: V5.gray200) : null,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(small ? 100 : 14),
           ),
-          child: Center(
-            widthFactor: 1,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                style: V5.button15.copyWith(
-                  color: outline ? V5.gray900 : white,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: small
+                  ? 14
+                  : outline
+                  ? 19
+                  : 20,
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    ?icon?.svg(width: 18, height: 18),
+                    Text(
+                      label,
+                      style: (small ? V5.label14Bold : V5.button15).copyWith(
+                        color: disabled
+                            ? V5.gray400
+                            : outline
+                            ? V5.gray900
+                            : white,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

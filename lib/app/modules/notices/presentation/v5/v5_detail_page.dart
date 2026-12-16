@@ -35,31 +35,82 @@ class V5DetailPage extends StatefulWidget {
 
 class _V5DetailPageState extends State<V5DetailPage>
     with AutoRouteAwareStateMixin<V5DetailPage> {
-  final _scroll = ScrollController();
-  final _language = Language.getCurrentLanguage();
-  bool _loading = false;
-  NoticeEntity? _translations;
-  Language? _selected;
-
+  final _contentKey = GlobalKey<_V5DetailContentState>();
   @override
   void didPush() => _track();
 
   @override
   void didPopNext() {
     _track();
-    // Edits can change both the original and its translation.
-    if (_translations != null || _selected != null) {
-      setState(() {
-        _translations = null;
-        _selected = null;
-      });
-    }
+    _contentKey.currentState?.resetLanguage();
   }
 
   void _track() {
     final notice = context.read<NoticeBloc>().state.entity;
     if (notice != null) {
       AnalyticsRepository.pageView(AnalyticsEvent.notice(notice.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notice = context.select((NoticeBloc bloc) => bloc.state.entity);
+    final userId = context.select((UserBloc bloc) => bloc.state.user?.uuid);
+    return BlocListener<NoticeBloc, NoticeState>(
+      listenWhen: (_, state) => state.isDeleted,
+      listener: (context, _) => context.router.maybePop(),
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            children: [
+              const _Nav(),
+              if (notice != null)
+                Expanded(
+                  child: V5DetailContent(
+                    key: _contentKey,
+                    notice: notice,
+                    isAuthor: userId == notice.author.uuid,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class V5DetailContent extends StatefulWidget {
+  const V5DetailContent({
+    super.key,
+    required this.notice,
+    this.isAuthor = false,
+    this.preview = false,
+    this.deadline,
+  });
+  final NoticeEntity notice;
+  final bool isAuthor;
+  final bool preview;
+  final DateTime? deadline;
+  @override
+  State<V5DetailContent> createState() => _V5DetailContentState();
+}
+
+class _V5DetailContentState extends State<V5DetailContent> {
+  final _scroll = ScrollController();
+  final _language = Language.getCurrentLanguage();
+  bool _loading = false;
+  NoticeEntity? _translations;
+  Language? _selected;
+
+  void resetLanguage() {
+    // Edits can change both the original and its translation.
+    if (_translations != null || _selected != null) {
+      setState(() {
+        _translations = null;
+        _selected = null;
+      });
     }
   }
 
@@ -93,34 +144,15 @@ class _V5DetailPageState extends State<V5DetailPage>
 
   @override
   Widget build(BuildContext context) {
-    final notice = context.select((NoticeBloc bloc) => bloc.state.entity);
-    final userId = context.select((UserBloc bloc) => bloc.state.user?.uuid);
-    return BlocListener<NoticeBloc, NoticeState>(
-      listenWhen: (_, state) => state.isDeleted,
-      listener: (context, _) => context.router.maybePop(),
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Column(
-            children: [
-              const _Nav(),
-              if (notice != null)
-                Expanded(child: _content(notice, userId == notice.author.uuid)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _content(NoticeEntity notice, bool isAuthor) {
+    final notice = widget.notice;
+    final isAuthor = widget.isAuthor;
     final lang = _selected ?? _language;
     final text = _translations ?? notice;
     final images = notice.images;
-    final deadline = notice.currentDeadline;
+    final deadline = widget.deadline ?? notice.currentDeadline;
+    final langs = widget.preview ? notice.contents.keys : notice.langs;
     final bilingual =
-        notice.langs.contains(Language.en) &&
-        notice.langs.contains(Language.ko);
+        langs.contains(Language.en) && langs.contains(Language.ko);
     return ScrollConfiguration(
       behavior: const PlatformViewStretchScrollBehavior(),
       child: NestedScrollView(
@@ -227,7 +259,12 @@ class _V5DetailPageState extends State<V5DetailPage>
                     _bodyStyle + (text.contents[lang] ?? text.contents.current),
               ),
             ),
-            _section(V5DetailActions(notice: notice)),
+            _section(
+              IgnorePointer(
+                ignoring: widget.preview,
+                child: V5DetailActions(notice: notice),
+              ),
+            ),
             V5AdditionalNotices(notice: text, language: lang),
             const SliverToBoxAdapter(child: SizedBox(height: 9)),
           ],

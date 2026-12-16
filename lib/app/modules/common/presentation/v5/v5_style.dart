@@ -31,6 +31,7 @@ abstract final class V5 {
   static const label14Bold = _Text(14, FontWeight.w700);
   static const label14 = _Text(14, FontWeight.w500);
   static const caption13 = _Text(13, FontWeight.w400);
+  static const badge11 = _Text(11, FontWeight.w500, null);
   static const caption12 = _Text(12, FontWeight.w400);
 }
 

@@ -20,18 +20,34 @@ class V5NoticeCard extends StatelessWidget {
     required this.onLike,
     required this.onBookmark,
     required this.onShare,
-  });
+  }) : previewBody = null,
+       previewDeadline = null;
 
+  const V5NoticeCard.preview({
+    super.key,
+    required this.notice,
+    required String body,
+    required DateTime? deadline,
+  }) : previewBody = body,
+       previewDeadline = deadline,
+       onOpen = null,
+       onLike = null,
+       onBookmark = null,
+       onShare = null;
+
+  final String? previewBody;
+  final DateTime? previewDeadline;
   final NoticeEntity notice;
-  final VoidCallback onOpen;
-  final VoidCallback onLike;
-  final VoidCallback onBookmark;
-  final VoidCallback onShare;
+  final VoidCallback? onOpen;
+  final VoidCallback? onLike;
+  final VoidCallback? onBookmark;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
     final icons = Assets.icons.v5;
-    final liked = notice.reacted(NoticeReaction.like);
+    final preview = previewBody != null;
+    final liked = !preview && notice.reacted(NoticeReaction.like);
     final images = notice.images;
     final id = 'notice.card.${notice.id}';
     return Semantics(
@@ -66,13 +82,16 @@ class V5NoticeCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              notice.createdAt.getTimeAgo(context),
+                              preview
+                                  ? context.t.v5.compose.justNow
+                                  : notice.createdAt.getTimeAgo(context),
                               style: V5.caption12.copyWith(color: V5.gray400),
                             ),
                           ],
                         ),
                       ),
-                      if (notice.currentDeadline case final deadline?) ...[
+                      if ((previewDeadline ?? notice.currentDeadline)
+                          case final deadline?) ...[
                         const SizedBox(width: 8),
                         V5DeadlineChip(deadline),
                       ],
@@ -91,7 +110,7 @@ class V5NoticeCard extends StatelessWidget {
                     ),
                     if (images.isEmpty)
                       Text(
-                        notice.contents.current,
+                        previewBody ?? notice.contents.current,
                         style: V5.caption12.copyWith(color: V5.gray400),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -122,7 +141,7 @@ class V5NoticeCard extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${notice.likes}',
+                              preview ? '0' : '${notice.likes}',
                               style: const TextStyle(
                                 fontFamily: FontFamily.bithumbGothic,
                                 fontWeight: FontWeight.w700,
@@ -140,7 +159,7 @@ class V5NoticeCard extends StatelessWidget {
                       identifier: '$id.bookmark',
                       button: true,
                       label: context.t.v5.bookmarks,
-                      selected: notice.isBookmarked,
+                      selected: !preview && notice.isBookmarked,
                       child: GestureDetector(
                         onTap: onBookmark,
                         behavior: HitTestBehavior.opaque,
@@ -150,7 +169,7 @@ class V5NoticeCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           child:
-                              (notice.isBookmarked
+                              (!preview && notice.isBookmarked
                                       ? icons.bookmark
                                       : icons.bookmarkEmpty)
                                   .svg(),
