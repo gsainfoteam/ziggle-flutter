@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -173,7 +174,10 @@ class V5UiModeCard extends StatelessWidget {
         title: context.t.v5.useV5,
         subtitle: context.t.v5.newUiHint,
         trailing: V5Toggle(value: UiMode.useV5),
-        onTap: () => UiMode.change(context, !UiMode.useV5),
+        onTap: () {
+          V5Haptics.selection();
+          UiMode.change(context, !UiMode.useV5);
+        },
       ),
     ],
   );

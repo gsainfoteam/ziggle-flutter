@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_entity.dart';
@@ -48,12 +49,17 @@ class V5OptionsPage extends StatelessWidget {
     }
 
     return BlocListener<NoticeWriteBloc, NoticeWriteState>(
-      listener: (context, state) => state.mapOrNull(
-        done: (value) => context.router.root.replace(
-          SingleNoticeShellRoute(notice: value.notice),
-        ),
-        error: (value) =>
-            context.showToast(value.error, statusCode: value.statusCode),
+      listener: (context, state) => state.mapOrNull<void>(
+        done: (value) {
+          V5Haptics.success();
+          context.router.root.replace(
+            SingleNoticeShellRoute(notice: value.notice),
+          );
+        },
+        error: (value) {
+          V5Haptics.error();
+          context.showToast(value.error, statusCode: value.statusCode);
+        },
       ),
       child: PopScope(
         canPop: !state.isLoading,

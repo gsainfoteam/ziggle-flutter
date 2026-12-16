@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
@@ -85,11 +86,14 @@ class V5EditPage extends StatelessWidget {
     return BlocListener<NoticeWriteBloc, NoticeWriteState>(
       listener: (context, state) => state.mapOrNull<void>(
         done: (_) {
+          V5Haptics.success();
           context.read<NoticeBloc>().add(const NoticeEvent.getFull());
           context.maybePop();
         },
-        error: (value) =>
-            context.showToast(value.error, statusCode: value.statusCode),
+        error: (value) {
+          V5Haptics.error();
+          context.showToast(value.error, statusCode: value.statusCode);
+        },
       ),
       child: PopScope(
         canPop: !state.isLoading,

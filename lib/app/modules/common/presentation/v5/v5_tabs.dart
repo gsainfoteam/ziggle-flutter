@@ -10,6 +10,7 @@ import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/gen/strings.g.dart';
 
+import 'v5_haptics.dart';
 import 'v5_navigation_bar.dart';
 import 'v5_style.dart';
 
@@ -49,6 +50,7 @@ class V5Tabs extends StatelessWidget {
               obscured: obscured,
               onChatbotPressed: onChatbotPressed,
               onDestinationSelected: (index) {
+                if (index != tabs.activeIndex) V5Haptics.selection();
                 AnalyticsRepository.click(_events[index]);
                 tabs.setActiveIndex(index);
               },

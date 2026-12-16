@@ -126,6 +126,7 @@ class _Action extends StatelessWidget {
     button: true,
     child: ZigglePressable(
       behavior: HitTestBehavior.opaque,
+      haptic: false,
       onPressed: onTap,
       child: Row(
         spacing: 10,

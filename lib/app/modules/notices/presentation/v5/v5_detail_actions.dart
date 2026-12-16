@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
@@ -46,10 +47,16 @@ class V5DetailActions extends StatelessWidget {
     if (UserBloc.userOrNull(context) == null) {
       return context.showToast(context.t.user.login.description);
     }
+    final active = !notice.reacted(reaction);
+    if (reaction == NoticeReaction.like) {
+      V5Haptics.fire(active);
+    } else {
+      V5Haptics.reaction();
+    }
     context.read<NoticeBloc>().add(
-      notice.reacted(reaction)
-          ? NoticeEvent.removeReaction(reaction)
-          : NoticeEvent.addReaction(reaction),
+      active
+          ? NoticeEvent.addReaction(reaction)
+          : NoticeEvent.removeReaction(reaction),
     );
   }
 
@@ -57,9 +64,11 @@ class V5DetailActions extends StatelessWidget {
     if (UserBloc.userOrNull(context) == null) {
       return context.showToast(context.t.user.login.description);
     }
+    V5Haptics.bookmark();
     try {
       await context.read<NoticeBloc>().toggleBookmark();
     } catch (e) {
+      V5Haptics.error();
       if (context.mounted) {
         context.showToast(context.t.v5.saveFailed, statusCode: e.statusCode);
       }
@@ -108,6 +117,7 @@ class V5DetailActions extends StatelessWidget {
             child: ZigglePressable(
               onPressed: () => _react(context, NoticeReaction.like),
               behavior: HitTestBehavior.opaque,
+              haptic: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
@@ -187,6 +197,7 @@ class V5DetailActions extends StatelessWidget {
                     notice,
                   );
                   if (copied && context.mounted) {
+                    V5Haptics.success();
                     context.showToast(labels.copied);
                   }
                 },
@@ -240,6 +251,7 @@ class _EmojiChip extends StatelessWidget {
     child: ZigglePressable(
       onPressed: onPressed,
       behavior: HitTestBehavior.opaque,
+      haptic: false,
       decoration: BoxDecoration(
         color: selected ? V5.orange50 : Colors.transparent,
         borderRadius: BorderRadius.circular(18),
@@ -299,6 +311,7 @@ class _ActionCircle extends StatelessWidget {
     child: ZigglePressable(
       onPressed: onPressed,
       behavior: HitTestBehavior.opaque,
+      haptic: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
@@ -340,6 +353,7 @@ class _ReportBlockAction extends StatelessWidget {
     child: ZigglePressable(
       onPressed: onPressed,
       behavior: HitTestBehavior.opaque,
+      haptic: false,
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Row(

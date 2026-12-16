@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -292,7 +293,10 @@ class V5LanguageSegment extends StatelessWidget {
               selected: en == english,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(en),
+                onTap: () {
+                  if (en != english) V5Haptics.selection();
+                  onChanged(en);
+                },
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

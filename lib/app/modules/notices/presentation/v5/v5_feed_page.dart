@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -74,8 +75,10 @@ class V5FeedPage extends StatelessWidget {
                       selected: category == tab.key,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            context.read<V5FeedCubit>().select(tab.key),
+                        onTap: () {
+                          if (tab.key != category) V5Haptics.selection();
+                          context.read<V5FeedCubit>().select(tab.key);
+                        },
                         child: Container(
                           alignment: Alignment.center,
                           constraints: const BoxConstraints(minWidth: 80),

@@ -44,6 +44,7 @@ class V5Button extends StatelessWidget {
         child: ZigglePressable(
           onPressed: onPressed,
           behavior: HitTestBehavior.opaque,
+          haptic: false,
           decoration: BoxDecoration(
             color: disabled
                 ? V5.gray200

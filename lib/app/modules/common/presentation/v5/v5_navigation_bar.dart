@@ -198,6 +198,7 @@ class _Tab extends StatelessWidget {
         child: ZigglePressable(
           onPressed: onPressed,
           behavior: HitTestBehavior.opaque,
+          haptic: false,
           decoration: BoxDecoration(
             color: selected ? V5.gray100 : null,
             borderRadius: BorderRadius.circular(100),

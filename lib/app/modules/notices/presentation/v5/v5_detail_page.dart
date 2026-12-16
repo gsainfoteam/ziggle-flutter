@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
@@ -57,8 +58,15 @@ class _V5DetailPageState extends State<V5DetailPage>
     final notice = context.select((NoticeBloc bloc) => bloc.state.entity);
     final userId = context.select((UserBloc bloc) => bloc.state.user?.uuid);
     return BlocListener<NoticeBloc, NoticeState>(
-      listenWhen: (_, state) => state.isDeleted,
-      listener: (context, _) => context.router.maybePop(),
+      listenWhen: (_, state) =>
+          state.isDeleted || (state.mapOrNull(error: (_) => true) ?? false),
+      listener: (context, state) {
+        if (state.isDeleted) {
+          context.router.maybePop();
+        } else {
+          V5Haptics.error();
+        }
+      },
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(

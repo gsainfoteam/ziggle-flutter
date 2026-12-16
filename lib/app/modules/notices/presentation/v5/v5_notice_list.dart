@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
@@ -35,13 +37,18 @@ class _V5NoticeListState extends State<V5NoticeList> {
     super.dispose();
   }
 
-  Future<void> _save(Future<void> Function() action) async {
+  Future<void> _save(
+    Future<void> Function() action, {
+    required VoidCallback haptic,
+  }) async {
     if (UserBloc.userOrNull(context) == null) {
       return context.showToast(context.t.user.login.description);
     }
+    haptic();
     try {
       await action();
     } catch (e) {
+      V5Haptics.error();
       if (mounted) {
         context.showToast(context.t.v5.saveFailed, statusCode: e.statusCode);
       }
@@ -62,7 +69,10 @@ class _V5NoticeListState extends State<V5NoticeList> {
     }
     final failed = state.mapOrNull(error: (_) => true) ?? false;
     return RefreshIndicator.adaptive(
-      onRefresh: () => cubit.load(tab),
+      onRefresh: () {
+        V5Haptics.refresh();
+        return cubit.load(tab);
+      },
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) {
           // Removing bookmarks can leave a page too short to scroll.
@@ -115,9 +125,17 @@ class _V5NoticeListState extends State<V5NoticeList> {
                           source,
                         ),
                       );
-                      _save(() => cubit.toggleLike(notice));
+                      _save(
+                        () => cubit.toggleLike(notice),
+                        haptic: () => V5Haptics.fire(
+                          !notice.reacted(NoticeReaction.like),
+                        ),
+                      );
                     },
-                    onBookmark: () => _save(() => cubit.toggleBookmark(notice)),
+                    onBookmark: () => _save(
+                      () => cubit.toggleBookmark(notice),
+                      haptic: V5Haptics.bookmark,
+                    ),
                     onShare: () {
                       AnalyticsRepository.click(
                         AnalyticsEvent.noticeShare(notice.id, source),
