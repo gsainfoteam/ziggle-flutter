@@ -110,10 +110,12 @@ class V5WriteBar extends StatelessWidget {
     required this.label,
     required this.onPublish,
     required this.onPreview,
+    this.loading = false,
   });
   final String label;
   final VoidCallback? onPublish;
   final VoidCallback? onPreview;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -137,7 +139,11 @@ class V5WriteBar extends StatelessWidget {
           onPressed: onPreview,
         ),
         Expanded(
-          child: V5Button(label: label, onPressed: onPublish),
+          child: V5Button(
+            label: label,
+            loading: loading,
+            onPressed: onPublish,
+          ),
         ),
       ],
     ),

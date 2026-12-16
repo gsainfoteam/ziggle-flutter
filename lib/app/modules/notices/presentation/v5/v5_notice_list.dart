@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
@@ -65,7 +67,7 @@ class _V5NoticeListState extends State<V5NoticeList> {
       (V5FeedCubit c) => bookmarks ? c.state.bookmarks : c.state.feed,
     );
     if (state.showLoading || state == const NoticeListState.initial()) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return V5FeedSkeleton(bookmarks: bookmarks);
     }
     final failed = state.mapOrNull(error: (_) => true) ?? false;
     return RefreshIndicator.adaptive(
@@ -155,7 +157,10 @@ class _V5NoticeListState extends State<V5NoticeList> {
               ),
             if (state.isLoading)
               const SliverToBoxAdapter(
-                child: Center(child: CircularProgressIndicator.adaptive()),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: V5LoadingIndicator()),
+                ),
               ),
             if (state.notices.isNotEmpty)
               SliverToBoxAdapter(

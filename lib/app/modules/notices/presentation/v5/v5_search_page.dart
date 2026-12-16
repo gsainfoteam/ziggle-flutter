@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -194,7 +195,7 @@ class _Results extends StatelessWidget {
     return BlocBuilder<NoticeListBloc, NoticeListState>(
       builder: (context, state) {
         if (state.showLoading || state == const NoticeListState.initial()) {
-          return const Center(child: CircularProgressIndicator.adaptive());
+          return const V5SearchSkeleton();
         }
         if (state.mapOrNull(error: (_) => true) ?? false) {
           return Center(

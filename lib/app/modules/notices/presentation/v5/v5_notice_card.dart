@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/cover_resize_image.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
@@ -251,6 +252,14 @@ class _Thumbnails extends StatelessWidget {
                       width: pixels,
                       height: pixels,
                     ),
+                    frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+                      if (wasSynchronouslyLoaded || frame != null) return child;
+                      return V5SkeletonBox(
+                        width: size,
+                        height: size,
+                        radius: 4,
+                      );
+                    },
                     errorBuilder: (_, _, _) => SizedBox.square(
                       dimension: size,
                       child: const ColoredBox(color: V5.gray100),

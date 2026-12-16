@@ -7,6 +7,7 @@ import 'package:flutter_quill/flutter_quill.dart' show Document;
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -349,7 +350,7 @@ class _EnglishEmpty extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (loading)
-            const CircularProgressIndicator(color: V5.orange500)
+            const V5LoadingIndicator()
           else
             SizedBox(
               width: double.infinity,

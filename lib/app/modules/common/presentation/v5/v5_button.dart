@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 
+import 'v5_lottie.dart';
 import 'v5_style.dart';
 
 enum V5ButtonSize {
@@ -22,6 +23,7 @@ class V5Button extends StatelessWidget {
     this.icon,
     this.style = V5ButtonStyle.primary,
     this.size = V5ButtonSize.large,
+    this.loading = false,
   });
 
   final String label;
@@ -29,20 +31,26 @@ class V5Button extends StatelessWidget {
   final VoidCallback? onPressed;
   final V5ButtonStyle style;
   final V5ButtonSize size;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     const white = Color(0xffffffff);
     final small = size == V5ButtonSize.small;
-    final disabled = onPressed == null;
+    final disabled = onPressed == null && !loading;
     final outline = style == V5ButtonStyle.outline;
+    final fg = disabled
+        ? V5.gray400
+        : outline
+        ? V5.gray900
+        : white;
     return SizedBox(
       height: size.height,
       child: Semantics(
         button: true,
-        enabled: onPressed != null,
+        enabled: onPressed != null && !loading,
         child: ZigglePressable(
-          onPressed: onPressed,
+          onPressed: loading ? null : onPressed,
           behavior: HitTestBehavior.opaque,
           haptic: false,
           decoration: BoxDecoration(
@@ -66,26 +74,23 @@ class V5Button extends StatelessWidget {
             ),
             child: Center(
               widthFactor: 1,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
-                  children: [
-                    ?icon?.svg(width: 18, height: 18),
-                    Text(
-                      label,
-                      style: (small ? V5.label14Bold : V5.button15).copyWith(
-                        color: disabled
-                            ? V5.gray400
-                            : outline
-                            ? V5.gray900
-                            : white,
+              child: loading
+                  ? V5LoadingIndicator(size: small ? 20 : 24, color: fg)
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          ?icon?.svg(width: 18, height: 18),
+                          Text(
+                            label,
+                            style: (small ? V5.label14Bold : V5.button15)
+                                .copyWith(color: fg),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
             ),
           ),
         ),

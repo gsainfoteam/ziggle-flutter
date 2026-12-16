@@ -5,6 +5,7 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
@@ -265,6 +266,9 @@ class _V5DetailContentState extends State<V5DetailContent> {
               NoticeBody(
                 body:
                     _bodyStyle + (text.contents[lang] ?? text.contents.current),
+                placeholderBuilder: widget.preview
+                    ? null
+                    : (animate) => V5DetailBodySkeleton(animate: animate),
               ),
             ),
             _section(
@@ -380,6 +384,13 @@ class _Photo extends StatelessWidget {
             child: Image(
               image: noticeImagePreview(context, images[index]),
               fit: BoxFit.cover,
+              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+                if (wasSynchronouslyLoaded || frame != null) return child;
+                return const AspectRatio(
+                  aspectRatio: 16 / 10,
+                  child: V5SkeletonBox(radius: 10),
+                );
+              },
             ),
           ),
         ),

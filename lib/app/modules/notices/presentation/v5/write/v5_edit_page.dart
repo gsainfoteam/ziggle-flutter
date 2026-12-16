@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
@@ -101,6 +102,7 @@ class V5EditPage extends StatelessWidget {
           backgroundColor: V5.gray50,
           bottomNavigationBar: V5WriteBar(
             label: context.t.notice.write.publish,
+            loading: state.isLoading,
             onPreview: ready
                 ? () => const NoticeEditPreviewRoute().push(context)
                 : null,
@@ -113,7 +115,8 @@ class V5EditPage extends StatelessWidget {
             child: Column(
               children: [
                 V5WriteNav(title: editing.title),
-                if (!ready) const LinearProgressIndicator(color: V5.orange500),
+                if (notice == null)
+                  const Expanded(child: Center(child: V5LoadingIndicator())),
                 if (notice != null)
                   Expanded(
                     child: ListView(

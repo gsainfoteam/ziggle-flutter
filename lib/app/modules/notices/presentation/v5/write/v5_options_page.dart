@@ -69,6 +69,7 @@ class V5OptionsPage extends StatelessWidget {
             backgroundColor: V5.gray50,
             bottomNavigationBar: V5WriteBar(
               label: t.publish,
+              loading: state.isLoading,
               onPublish: draft.isValid && !state.isLoading
                   ? () => _confirm(context, draft)
                   : null,
@@ -84,8 +85,6 @@ class V5OptionsPage extends StatelessWidget {
                     title: labels.configTitle,
                     backLabel: context.t.v5.write,
                   ),
-                  if (state.isLoading)
-                    const LinearProgressIndicator(color: V5.orange500),
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),

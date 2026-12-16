@@ -1,0 +1,139 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/tag_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/draft_save_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/tag_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/tag_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_notice_list.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_search_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_tags_page.dart';
+import 'package:ziggle/gen/assets.gen.dart';
+import 'package:ziggle/gen/strings.g.dart';
+
+class _SlowRepo extends Fake
+    implements NoticeRepository, TagRepository, DraftSaveRepository {
+  final noticesCompleter = Completer<NoticeListEntity>();
+  final tagsCompleter = Completer<List<TagEntity>>();
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+  }) => noticesCompleter.future;
+
+  @override
+  Future<List<TagEntity>> searchTags(String search) => tagsCompleter.future;
+
+  @override
+  Future<NoticeWriteDraftEntity?> getDraft() async => null;
+}
+
+void main() {
+  setUpAll(() async {
+    await LocaleSettings.setLocale(AppLocale.ko);
+  });
+
+  tearDown(() => sl.reset());
+
+  test('decodeDotLottie parses match.lottie dotLottie v2 archive', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final data = await rootBundle.load(Assets.lotties.match);
+    final composition = await decodeDotLottie(data.buffer.asUint8List());
+    expect(composition, isNotNull);
+    expect(composition!.duration.inMilliseconds, greaterThan(0));
+  });
+
+  testWidgets('feed and search show skeletons on initial load without CircularProgressIndicator', (
+    tester,
+  ) async {
+    final repo = _SlowRepo();
+    sl.registerFactory<NoticeListBloc>(() => NoticeListBloc(repo));
+    final cubit = V5FeedCubit(repo);
+    addTearDown(cubit.close);
+    unawaited(cubit.load(V5List.feed));
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: cubit,
+              child: const V5NoticeList(tab: V5List.feed),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(V5FeedSkeleton), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.pumpWidget(
+      TranslationProvider(child: const MaterialApp(home: V5SearchPage())),
+    );
+    await tester.enterText(find.byType(TextField), '모집');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(V5SearchSkeleton), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    repo.noticesCompleter.complete(NoticeListEntity(total: 0, list: const []));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('tag search and loading button show V5LoadingIndicator', (
+    tester,
+  ) async {
+    final repo = _SlowRepo();
+    sl.registerFactory<TagBloc>(() => TagBloc(repo));
+    final writeBloc = NoticeWriteBloc(repo, repo)
+      ..add(const NoticeWriteEvent.init());
+    addTearDown(writeBloc.close);
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: BlocProvider.value(
+            value: writeBloc,
+            child: const V5TagsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '인포');
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(V5LoadingIndicator), findsOneWidget);
+    repo.tagsCompleter.complete(const []);
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: V5Button(label: '발행', loading: true, onPressed: null),
+        ),
+      ),
+    );
+    expect(find.byType(V5LoadingIndicator), findsOneWidget);
+    expect(tester.getSize(find.byType(V5LoadingIndicator)), const Size(24, 24));
+  });
+}

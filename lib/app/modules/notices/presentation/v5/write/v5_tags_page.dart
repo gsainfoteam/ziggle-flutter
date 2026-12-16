@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/tag_bloc.dart';
@@ -116,6 +117,13 @@ class _V5TagsPageState extends State<V5TagsPage> {
               child: BlocBuilder<TagBloc, TagState>(
                 bloc: _search,
                 builder: (context, state) {
+                  if (searching &&
+                      state.maybeWhen(
+                        loading: () => true,
+                        orElse: () => false,
+                      )) {
+                    return const Center(child: V5LoadingIndicator());
+                  }
                   final items = searching
                       ? state.tags.map((tag) => tag.name).toList()
                       : _tags;

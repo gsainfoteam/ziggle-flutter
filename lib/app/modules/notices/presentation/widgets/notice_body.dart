@@ -12,9 +12,10 @@ import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_vie
 import 'package:ziggle/app/values/palette.dart';
 
 class NoticeBody extends StatefulWidget {
-  const NoticeBody({super.key, required this.body});
+  const NoticeBody({super.key, required this.body, this.placeholderBuilder});
 
   final String body;
+  final Widget Function(bool animate)? placeholderBuilder;
 
   @override
   State<NoticeBody> createState() => _NoticeBodyState();
@@ -22,6 +23,7 @@ class NoticeBody extends StatefulWidget {
 
 class _NoticeBodyState extends State<NoticeBody> {
   double _height = 1;
+  bool _loaded = false;
   final _completer = Completer<void>();
   late final InAppWebViewController _controller;
 
@@ -82,8 +84,13 @@ class _NoticeBodyState extends State<NoticeBody> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_showWebView) return SizedBox(height: _height);
-    return SizedBox(
+    if (!_showWebView) {
+      if (widget.placeholderBuilder case final builder?) {
+        return builder(false);
+      }
+      return SizedBox(height: _height);
+    }
+    final webView = SizedBox(
       height: _height,
       child: InAppWebView(
         initialSettings: InAppWebViewSettings(
@@ -110,8 +117,11 @@ class _NoticeBodyState extends State<NoticeBody> {
               if (!mounted) return;
               final height = (arguments.first as num).toDouble();
               // 높이가 그대로면 Flutter 레이아웃을 다시 하지 않는다.
-              if ((height - _height).abs() >= 0.5) {
-                setState(() => _height = height);
+              if (!_loaded || (height - _height).abs() >= 0.5) {
+                setState(() {
+                  _loaded = true;
+                  _height = height;
+                });
               }
               if (!_completer.isCompleted) _completer.complete();
             },
@@ -198,6 +208,10 @@ class _NoticeBodyState extends State<NoticeBody> {
         ),
       ),
     );
+    if (widget.placeholderBuilder case final builder? when !_loaded) {
+      return Stack(children: [webView, builder(true)]);
+    }
+    return webView;
   }
 
   String get _body =>

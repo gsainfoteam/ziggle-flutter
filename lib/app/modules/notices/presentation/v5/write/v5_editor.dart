@@ -6,6 +6,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -155,97 +156,147 @@ class V5Editor extends StatelessWidget {
               ),
             ),
           if (!english && (!editing || count > 0))
-            SizedBox(
-              height: 76,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: count + (editing ? 0 : 1),
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  if (index == count) {
-                    return GestureDetector(
-                      onTap: () async {
-                        final result = await ImagePicker().pickMultiImage();
-                        if (!context.mounted || result.isEmpty) return;
-                        photos.addAll(result.map((f) => File(f.path)));
-                        onPhotosChanged();
-                      },
-                      child: Container(
-                        width: 76,
-                        decoration: BoxDecoration(
-                          color: V5.gray50,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: DottedBorder(
-                          options: const RoundedRectDottedBorderOptions(
-                            color: V5.gray300,
-                            radius: Radius.circular(10),
-                            dashPattern: [4, 3],
-                          ),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 4,
-                              children: [
-                                icons.photoAdd.svg(),
-                                Text(
-                                  context.t.notice.write.addPhoto,
-                                  style: V5.caption12.copyWith(
-                                    color: V5.gray500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  final image =
-                      originalImages?[index] ?? FileImage(photos[index]);
-                  return Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image(
-                          image: ResizeImage(
-                            image,
-                            width: (76 * MediaQuery.devicePixelRatioOf(context))
-                                .ceil(),
-                          ),
-                          width: 76,
-                          height: 76,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      if (!editing)
-                        Positioned(
-                          right: 3,
-                          top: 3,
-                          child: GestureDetector(
-                            onTap: () {
-                              photos.removeAt(index);
-                              onPhotosChanged();
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white,
-                              ),
-                              child: icons.cancelAi.svg(
-                                semanticsLabel:
-                                    context.t.notice.write.link.remove,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+            _PhotoStrip(
+              editing: editing,
+              photos: photos,
+              originalImages: originalImages,
+              onPhotosChanged: onPhotosChanged,
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _PhotoStrip extends StatefulWidget {
+  const _PhotoStrip({
+    required this.editing,
+    required this.photos,
+    required this.originalImages,
+    required this.onPhotosChanged,
+  });
+
+  final bool editing;
+  final List<File> photos;
+  final List<ImageProvider>? originalImages;
+  final VoidCallback onPhotosChanged;
+
+  @override
+  State<_PhotoStrip> createState() => _PhotoStripState();
+}
+
+class _PhotoStripState extends State<_PhotoStrip> {
+  bool _picking = false;
+
+  Future<void> _pick() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final result = await ImagePicker().pickMultiImage();
+      if (!mounted || result.isEmpty) return;
+      widget.photos.addAll(result.map((f) => File(f.path)));
+      widget.onPhotosChanged();
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icons = Assets.icons.v5;
+    final count = widget.originalImages?.length ?? widget.photos.length;
+    return SizedBox(
+      height: 76,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: count + (widget.editing ? 0 : 1),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          if (index == count) {
+            return GestureDetector(
+              onTap: _picking ? null : _pick,
+              child: Container(
+                width: 76,
+                decoration: BoxDecoration(
+                  color: V5.gray50,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: DottedBorder(
+                  options: const RoundedRectDottedBorderOptions(
+                    color: V5.gray300,
+                    radius: Radius.circular(10),
+                    dashPattern: [4, 3],
+                  ),
+                  child: Center(
+                    child: _picking
+                        ? const V5LoadingIndicator(size: 28)
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
+                            children: [
+                              icons.photoAdd.svg(),
+                              Text(
+                                context.t.notice.write.addPhoto,
+                                style: V5.caption12.copyWith(color: V5.gray500),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            );
+          }
+          final image =
+              widget.originalImages?[index] ?? FileImage(widget.photos[index]);
+          return Stack(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image(
+                  image: ResizeImage(
+                    image,
+                    width: (76 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                  ),
+                  width: 76,
+                  height: 76,
+                  fit: BoxFit.cover,
+                  frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+                    if (wasSynchronouslyLoaded || frame != null) return child;
+                    return const SizedBox(
+                      width: 76,
+                      height: 76,
+                      child: ColoredBox(
+                        color: V5.gray50,
+                        child: Center(child: V5LoadingIndicator(size: 28)),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (!widget.editing)
+                Positioned(
+                  right: 3,
+                  top: 3,
+                  child: GestureDetector(
+                    onTap: () {
+                      widget.photos.removeAt(index);
+                      widget.onPhotosChanged();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                      ),
+                      child: icons.cancelAi.svg(
+                        semanticsLabel: context.t.notice.write.link.remove,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
