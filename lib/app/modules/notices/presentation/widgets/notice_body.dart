@@ -12,10 +12,16 @@ import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_vie
 import 'package:ziggle/app/values/palette.dart';
 
 class NoticeBody extends StatefulWidget {
-  const NoticeBody({super.key, required this.body, this.placeholderBuilder});
+  const NoticeBody({
+    super.key,
+    required this.body,
+    this.placeholderBuilder,
+    @visibleForTesting this.webViewBuilder,
+  });
 
   final String body;
   final Widget Function(bool animate)? placeholderBuilder;
+  final Widget Function(void Function(double height) onResize)? webViewBuilder;
 
   @override
   State<NoticeBody> createState() => _NoticeBodyState();
@@ -25,7 +31,7 @@ class _NoticeBodyState extends State<NoticeBody> {
   double _height = 1;
   bool _loaded = false;
   final _completer = Completer<void>();
-  late final InAppWebViewController _controller;
+  InAppWebViewController? _controller;
 
   /// The WebView is created only after the page has finished sliding in.
   /// Creating it starts a WKWebView on the platform thread (which runs Dart
@@ -73,13 +79,28 @@ class _NoticeBodyState extends State<NoticeBody> {
   }
 
   Future<void> _updateBody() async {
+    final controller = _controller;
+    if (controller == null) return;
     final json = jsonEncode(_body);
-    await _controller.callAsyncJavaScript(
+    await controller.callAsyncJavaScript(
       functionBody:
           '''
       content.innerHTML = $json;
+      window.__ziggleReportHeight?.();
     ''',
     );
+  }
+
+  void _handleResize(double height) {
+    if (!mounted || height <= 0) return;
+    // 높이가 그대로면 Flutter 레이아웃을 다시 하지 않는다.
+    if (!_loaded || (height - _height).abs() >= 0.5) {
+      setState(() {
+        _loaded = true;
+        _height = height;
+      });
+    }
+    if (!_completer.isCompleted) _completer.complete();
   }
 
   @override
@@ -92,7 +113,9 @@ class _NoticeBodyState extends State<NoticeBody> {
     }
     final webView = SizedBox(
       height: _height,
-      child: InAppWebView(
+      child: widget.webViewBuilder != null
+          ? widget.webViewBuilder!(_handleResize)
+          : InAppWebView(
         initialSettings: InAppWebViewSettings(
           supportZoom: false,
           disableVerticalScroll: true,
@@ -114,16 +137,8 @@ class _NoticeBodyState extends State<NoticeBody> {
           controller.addJavaScriptHandler(
             handlerName: 'Resize',
             callback: (arguments) {
-              if (!mounted) return;
-              final height = (arguments.first as num).toDouble();
-              // 높이가 그대로면 Flutter 레이아웃을 다시 하지 않는다.
-              if (!_loaded || (height - _height).abs() >= 0.5) {
-                setState(() {
-                  _loaded = true;
-                  _height = height;
-                });
-              }
-              if (!_completer.isCompleted) _completer.complete();
+              if (arguments.isEmpty) return;
+              _handleResize((arguments.first as num).toDouble());
             },
           );
           controller.addJavaScriptHandler(
@@ -138,13 +153,47 @@ class _NoticeBodyState extends State<NoticeBody> {
             },
           );
         },
+        onLoadStop: (controller, _) {
+          controller.evaluateJavascript(
+            source: 'window.__ziggleReportHeight?.();',
+          );
+        },
         initialUserScripts: UnmodifiableListView([
           UserScript(
             source: '''
-              const resizeObserver = new ResizeObserver((entries) =>
-                window.flutter_inappwebview.callHandler('Resize', content.offsetHeight)
-              );
+              const reportHeight = () => {
+                const height = Math.ceil(
+                  Math.max(content.offsetHeight, content.scrollHeight),
+                );
+                if (height > 0) {
+                  window.flutter_inappwebview.callHandler('Resize', height);
+                }
+              };
+              window.__ziggleReportHeight = reportHeight;
+
+              const resizeObserver = new ResizeObserver(reportHeight);
               resizeObserver.observe(content);
+
+              const bindImages = () => {
+                for (const img of content.querySelectorAll('img')) {
+                  if (!img.complete) {
+                    img.addEventListener('load', reportHeight, { once: true });
+                    img.addEventListener('error', reportHeight, { once: true });
+                  }
+                }
+              };
+              bindImages();
+              const mutationObserver = new MutationObserver(() => {
+                bindImages();
+                reportHeight();
+              });
+              mutationObserver.observe(content, {
+                childList: true,
+                subtree: true,
+              });
+              window.addEventListener('load', reportHeight);
+              document.fonts?.ready?.then(reportHeight);
+              reportHeight();
 
               // 본문 이미지를 탭하면 앱의 전체 화면 뷰어로 연다. 링크로 감싼
               // 이미지는 링크를 그대로 따른다.
@@ -208,8 +257,17 @@ class _NoticeBodyState extends State<NoticeBody> {
         ),
       ),
     );
-    if (widget.placeholderBuilder case final builder? when !_loaded) {
-      return Stack(children: [webView, builder(true)]);
+    if (widget.placeholderBuilder case final builder?) {
+      // Keep the Stack structure constant so InAppWebView stays mounted at
+      // index 0 when the skeleton hides; unwrapping Stack disposes the
+      // PlatformView and recreates it without its JS Resize handler.
+      return Stack(
+        children: [
+          webView,
+          if (!_loaded)
+            ColoredBox(color: Palette.white, child: builder(true)),
+        ],
+      );
     }
     return webView;
   }
