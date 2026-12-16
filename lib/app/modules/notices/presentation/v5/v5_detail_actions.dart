@@ -120,16 +120,22 @@ class V5DetailActions extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: liked ? V5.orange50 : V5.gray100,
                       shape: BoxShape.circle,
-                      border: liked
-                          ? Border.all(color: V5.orange500, width: 1.5)
-                          : null,
+                      border: Border.all(
+                        color: liked ? V5.orange500 : Colors.transparent,
+                        width: 1.5,
+                      ),
                     ),
                     child: V5FlameIcon(active: liked, size: 42),
                   ),
-                  Text(
-                    '${notice.likes}',
-                    style: V5.label16Semi.copyWith(
-                      color: liked ? V5.orange500 : V5.gray900,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 24),
+                    child: Text(
+                      '${notice.likes}',
+                      textAlign: TextAlign.center,
+                      style: V5.label16Semi.copyWith(
+                        color: liked ? V5.orange500 : V5.gray900,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
@@ -138,8 +144,8 @@ class V5DetailActions extends StatelessWidget {
           ),
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: 0,
-            runSpacing: 4,
+            spacing: 8,
+            runSpacing: 6,
             children: [
               for (final reaction in _emojiReactions)
                 _EmojiChip(
@@ -261,10 +267,14 @@ class _EmojiChip extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              '$count',
-              style: V5.label14Bold.copyWith(
-                color: selected ? V5.orange500 : V5.gray600,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 18),
+              child: Text(
+                '$count',
+                style: V5.label14Bold.copyWith(
+                  color: selected ? V5.orange500 : V5.gray600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],

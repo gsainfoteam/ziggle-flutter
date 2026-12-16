@@ -316,12 +316,22 @@ void main() {
     'reactions toggle with the existing keys, share and copy use the same notice',
     (tester) async {
       await open(tester);
+      final emojiChips = [
+        for (final r in NoticeReaction.values)
+          if (r != NoticeReaction.like)
+            find.bySemanticsIdentifier('notice.detail.reaction.${r.name}'),
+      ];
+      final beforeRects = [for (final f in emojiChips) tester.getRect(f)];
       for (final reaction in [NoticeReaction.like, NoticeReaction.sad]) {
         final chip = find.bySemanticsIdentifier(
           'notice.detail.reaction.${reaction.name}',
         );
         await tap(tester, chip);
         expect(find.text('1'), findsOneWidget);
+        // Toggling a reaction must not shift any emoji chip horizontally.
+        for (var i = 0; i < emojiChips.length; i++) {
+          expect(tester.getRect(emojiChips[i]), beforeRects[i]);
+        }
         await tap(tester, chip);
         expect(find.text('1'), findsNothing);
       }
