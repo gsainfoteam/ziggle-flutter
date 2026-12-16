@@ -10,6 +10,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:ziggle/app/app.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_splash_page.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/language_setting_repository.dart';
 import 'package:ziggle/app/values/fonts.dart';
 import 'package:ziggle/app_bloc_observer.dart';
@@ -26,6 +28,9 @@ void main() async {
   await dotenv.load();
   await _initHive();
   await configureDependencies();
+  if (UiMode.useV5) {
+    await V5SplashPage.preload();
+  }
   await _initLocale();
   _initFont();
   runApp(TranslationProvider(child: const App()));
