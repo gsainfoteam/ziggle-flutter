@@ -37,6 +37,7 @@ import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.dart';
 import 'package:ziggle/app/router.gr.dart';
+import 'package:ziggle/app/values/emojis.dart';
 import 'package:ziggle/gen/strings.g.dart';
 
 class _Settings extends Fake implements HiveSettingRepository {
@@ -467,6 +468,16 @@ void main() {
     tester,
   ) async {
     await open(tester);
+    final icons = tester
+        .widgetList<Icon>(find.byType(Icon))
+        .map((icon) => icon.icon)
+        .toList();
+    expect(icons, [
+      Emojis.crying,
+      Emojis.surprised,
+      Emojis.thinking,
+      Emojis.anguished,
+    ]);
     await tap(tester, find.text('공지 신고'));
     expect(find.byType(V5Dialog), findsOneWidget);
     await tap(tester, find.text('취소'));

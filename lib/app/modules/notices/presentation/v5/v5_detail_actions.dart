@@ -24,21 +24,12 @@ class V5DetailActions extends StatelessWidget {
   const V5DetailActions({super.key, required this.notice});
   final NoticeEntity notice;
 
-  static const _emojiReactions = [
-    NoticeReaction.surprised,
-    NoticeReaction.crying,
-    NoticeReaction.thinking,
-    NoticeReaction.sad,
+  // Match classic UI's reaction order and Icon(Emojis.*) rendering exactly
+  // (excluding fire, which is rendered by FireHero above).
+  static final _emojiReactions = [
+    for (final reaction in NoticeReaction.values)
+      if (reaction != NoticeReaction.like) reaction,
   ];
-
-  // Keep the API's reaction keys while displaying the v5 glyphs.
-  static String _glyph(NoticeReaction reaction) => switch (reaction) {
-    NoticeReaction.surprised => '😮',
-    NoticeReaction.crying => '😢',
-    NoticeReaction.thinking => '🤔',
-    NoticeReaction.sad => '😞',
-    NoticeReaction.like => reaction.emoji,
-  };
 
   void _react(BuildContext context, NoticeReaction reaction) {
     AnalyticsRepository.click(
@@ -153,7 +144,7 @@ class V5DetailActions extends StatelessWidget {
               for (final reaction in _emojiReactions)
                 _EmojiChip(
                   identifier: 'notice.detail.reaction.${reaction.name}',
-                  glyph: _glyph(reaction),
+                  icon: reaction.icon(notice.reacted(reaction)),
                   count: notice.reactionsBy(reaction),
                   selected: notice.reacted(reaction),
                   onPressed: () => _react(context, reaction),
@@ -231,14 +222,14 @@ class V5DetailActions extends StatelessWidget {
 class _EmojiChip extends StatelessWidget {
   const _EmojiChip({
     required this.identifier,
-    required this.glyph,
+    required this.icon,
     required this.count,
     required this.selected,
     required this.onPressed,
   });
 
   final String identifier;
-  final String glyph;
+  final Widget icon;
   final int count;
   final bool selected;
   final VoidCallback onPressed;
@@ -257,21 +248,17 @@ class _EmojiChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+        padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 4,
+          spacing: 7,
           children: [
             SizedBox.square(
               dimension: 28,
               child: Center(
-                child: Text(
-                  glyph,
-                  style: const TextStyle(
-                    fontFamily: 'TossFace',
-                    fontSize: 28,
-                    height: 1,
-                  ),
+                child: IconTheme(
+                  data: const IconThemeData(size: 28),
+                  child: icon,
                 ),
               ),
             ),
