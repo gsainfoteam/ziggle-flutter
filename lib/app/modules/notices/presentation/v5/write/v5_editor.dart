@@ -6,7 +6,6 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
-import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/gen/assets.gen.dart';
@@ -53,6 +52,7 @@ class V5Editor extends StatelessWidget {
     required this.photos,
     required this.originalImages,
     required this.onPhotosChanged,
+    @visibleForTesting this.pickPhotos,
   });
   final V5EditorData data;
   final String author;
@@ -60,6 +60,7 @@ class V5Editor extends StatelessWidget {
   final List<File> photos;
   final List<ImageProvider>? originalImages;
   final VoidCallback onPhotosChanged;
+  final Future<List<File>> Function()? pickPhotos;
 
   @override
   Widget build(BuildContext context) {
@@ -162,6 +163,7 @@ class V5Editor extends StatelessWidget {
               photos: photos,
               originalImages: originalImages,
               onPhotosChanged: onPhotosChanged,
+              pickPhotos: pickPhotos,
             ),
         ],
       ),
@@ -175,12 +177,14 @@ class _PhotoStrip extends StatefulWidget {
     required this.photos,
     required this.originalImages,
     required this.onPhotosChanged,
+    this.pickPhotos,
   });
 
   final bool editing;
   final List<File> photos;
   final List<ImageProvider>? originalImages;
   final VoidCallback onPhotosChanged;
+  final Future<List<File>> Function()? pickPhotos;
 
   @override
   State<_PhotoStrip> createState() => _PhotoStripState();
@@ -193,9 +197,13 @@ class _PhotoStripState extends State<_PhotoStrip> {
     if (_picking) return;
     setState(() => _picking = true);
     try {
-      final result = await ImagePicker().pickMultiImage();
-      if (!mounted || result.isEmpty) return;
-      widget.photos.addAll(result.map((f) => File(f.path)));
+      final files = widget.pickPhotos != null
+          ? await widget.pickPhotos!()
+          : (await ImagePicker().pickMultiImage())
+                .map((f) => File(f.path))
+                .toList();
+      if (!mounted || files.isEmpty) return;
+      widget.photos.addAll(files);
       widget.onPhotosChanged();
     } finally {
       if (mounted) setState(() => _picking = false);
@@ -206,14 +214,18 @@ class _PhotoStripState extends State<_PhotoStrip> {
   Widget build(BuildContext context) {
     final icons = Assets.icons.v5;
     final count = widget.originalImages?.length ?? widget.photos.length;
+    final pendingSlots = _picking ? 1 : 0;
     return SizedBox(
       height: 76,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: count + (widget.editing ? 0 : 1),
+        itemCount: count + pendingSlots + (widget.editing ? 0 : 1),
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          if (index == count) {
+          if (_picking && index == count) {
+            return const V5SkeletonBox(width: 76, height: 76, radius: 10);
+          }
+          if (index == count + pendingSlots) {
             return GestureDetector(
               onTap: _picking ? null : _pick,
               child: Container(
@@ -229,19 +241,17 @@ class _PhotoStripState extends State<_PhotoStrip> {
                     dashPattern: [4, 3],
                   ),
                   child: Center(
-                    child: _picking
-                        ? const V5LoadingIndicator(size: 28)
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 4,
-                            children: [
-                              icons.photoAdd.svg(),
-                              Text(
-                                context.t.notice.write.addPhoto,
-                                style: V5.caption12.copyWith(color: V5.gray500),
-                              ),
-                            ],
-                          ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: [
+                        icons.photoAdd.svg(),
+                        Text(
+                          context.t.notice.write.addPhoto,
+                          style: V5.caption12.copyWith(color: V5.gray500),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

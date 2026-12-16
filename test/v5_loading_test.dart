@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
@@ -24,6 +27,7 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/tag_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_notice_list.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_search_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_editor.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_tags_page.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -190,6 +194,64 @@ void main() {
       expect(find.byType(V5LoadingIndicator), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'editor photo add uses V5SkeletonBox (never V5LoadingIndicator) while picking and decoding',
+    (tester) async {
+      final data = V5EditorData(
+        title: '제목',
+        body: Document(),
+        readOnly: false,
+        onChanged: () {},
+        onFocus: () {},
+      );
+      addTearDown(data.dispose);
+      final photos = <File>[];
+      final pickerCompleter = Completer<List<File>>();
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...GlobalMaterialLocalizations.delegates,
+              FlutterQuillLocalizations.delegate,
+            ],
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: SingleChildScrollView(
+                  child: V5Editor(
+                    data: data,
+                    author: '인포팀',
+                    english: false,
+                    editing: false,
+                    photos: photos,
+                    originalImages: null,
+                    onPhotosChanged: () => setState(() {}),
+                    pickPhotos: () => pickerCompleter.future,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap '+ 사진 추가': skeleton tile appears and no match.lottie is shown.
+      await tester.tap(find.text('사진 추가'));
+      await tester.pump();
+      expect(find.byType(V5SkeletonBox), findsOneWidget);
+      expect(find.byType(V5LoadingIndicator), findsNothing);
+
+      // Complete picker with a real local asset file: photo inserts via V5SkeletonImage.
+      pickerCompleter.complete([File('assets/images/fire.png')]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(photos, hasLength(1));
+      expect(find.byType(V5SkeletonImage), findsOneWidget);
+      expect(find.byType(V5LoadingIndicator), findsNothing);
     },
   );
 }
