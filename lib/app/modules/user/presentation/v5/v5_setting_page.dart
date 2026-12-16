@@ -300,7 +300,10 @@ class _FooterState extends State<_Footer> {
     if (bloc.state.enabled) return;
     setState(() => _taps = (_taps + 1) % _developerModeTaps);
     if (_taps > 0) return;
-    context.showToast(context.t.user.developMode.enabled);
+    context.showToast(
+      context.t.user.developMode.enabled,
+      type: ToastType.success,
+    );
     bloc.add(const DeveloperOptionEvent.enable());
   }
 

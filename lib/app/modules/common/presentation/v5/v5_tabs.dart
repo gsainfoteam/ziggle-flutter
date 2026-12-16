@@ -13,6 +13,7 @@ import 'package:ziggle/gen/strings.g.dart';
 import 'v5_haptics.dart';
 import 'v5_navigation_bar.dart';
 import 'v5_style.dart';
+import 'v5_toast.dart';
 
 class V5Tabs extends StatelessWidget {
   const V5Tabs({
@@ -41,26 +42,32 @@ class V5Tabs extends StatelessWidget {
         builder: (context, child) {
           final tabs = AutoTabsRouter.of(context);
           onPageChanged(_events[tabs.activeIndex]);
-          return Scaffold(
-            backgroundColor: V5.gray50,
-            extendBody: true,
-            body: child,
-            bottomNavigationBar: V5NavigationBar(
-              selectedIndex: tabs.activeIndex,
-              obscured: obscured,
-              onChatbotPressed: onChatbotPressed,
-              onDestinationSelected: (index) {
-                if (index != tabs.activeIndex) V5Haptics.selection();
-                AnalyticsRepository.click(_events[index]);
-                tabs.setActiveIndex(index);
-              },
-              onWritePressed: () {
-                AnalyticsRepository.click(const AnalyticsEvent.write());
-                if (UserBloc.userOrNull(context) == null) {
-                  return context.showToast(context.t.user.login.description);
-                }
-                const NoticeWriteBodyRoute().push(context);
-              },
+          return V5ToastTabBarScope(
+            child: Builder(
+              builder: (context) => Scaffold(
+                backgroundColor: V5.gray50,
+                extendBody: true,
+                body: child,
+                bottomNavigationBar: V5NavigationBar(
+                  selectedIndex: tabs.activeIndex,
+                  obscured: obscured,
+                  onChatbotPressed: onChatbotPressed,
+                  onDestinationSelected: (index) {
+                    if (index != tabs.activeIndex) V5Haptics.selection();
+                    AnalyticsRepository.click(_events[index]);
+                    tabs.setActiveIndex(index);
+                  },
+                  onWritePressed: () {
+                    AnalyticsRepository.click(const AnalyticsEvent.write());
+                    if (UserBloc.userOrNull(context) == null) {
+                      return context.showToast(
+                        context.t.user.login.description,
+                      );
+                    }
+                    const NoticeWriteBodyRoute().push(context);
+                  },
+                ),
+              ),
             ),
           );
         },

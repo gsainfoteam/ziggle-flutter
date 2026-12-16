@@ -86,7 +86,10 @@ class V5DetailActions extends StatelessWidget {
       danger: true,
     ).show(context);
     if (!confirmed || !context.mounted) return;
-    context.showToast(block ? labels.blocked : labels.reported);
+    context.showToast(
+      block ? labels.blocked : labels.reported,
+      type: ToastType.success,
+    );
     context.router.maybePop();
   }
 
@@ -194,7 +197,7 @@ class V5DetailActions extends StatelessWidget {
                   );
                   if (copied && context.mounted) {
                     V5Haptics.success();
-                    context.showToast(labels.copied);
+                    context.showToast(labels.copied, type: ToastType.success);
                   }
                 },
               ),
