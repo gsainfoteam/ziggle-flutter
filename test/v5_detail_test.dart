@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -435,29 +436,23 @@ void main() {
     expect(feedCubit.state.bookmarks.notices, isEmpty);
 
     await open(tester);
+    final flame = find.byType(V5FlameIcon);
+    expect(tester.getSize(flame), const Size(42, 42));
+
     final bookmark = find.bySemanticsIdentifier('notice.detail.bookmark');
     final share = find.bySemanticsIdentifier('notice.detail.share');
     expect(tester.getSize(bookmark).height, tester.getSize(share).height);
-    expect(
-      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
-      V5.gray900,
-    );
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isFalse);
 
     await tap(tester, bookmark);
     expect(repo.calls, ['bookmark 42 true']);
-    expect(
-      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
-      V5.orange500,
-    );
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isTrue);
     expect(feedCubit.state.feed.notices.single.isBookmarked, isTrue);
     expect(feedCubit.state.bookmarks.notices.single.id, 42);
 
     await tap(tester, bookmark);
     expect(repo.calls, ['bookmark 42 true', 'bookmark 42 false']);
-    expect(
-      tester.widget<Text>(find.descendant(of: bookmark, matching: find.byType(Text))).style?.color,
-      V5.gray900,
-    );
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isFalse);
     expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
     expect(feedCubit.state.bookmarks.notices, isEmpty);
 
@@ -466,5 +461,23 @@ void main() {
     expect(find.byType(V5DetailPage), findsOneWidget);
     expect(find.text('변경 사항을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
     expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+  });
+
+  testWidgets('detail footer report and block open v5 dialogs and pop', (
+    tester,
+  ) async {
+    await open(tester);
+    await tap(tester, find.text('공지 신고'));
+    expect(find.byType(V5Dialog), findsOneWidget);
+    await tap(tester, find.text('취소'));
+    expect(find.byType(V5DetailPage), findsOneWidget);
+
+    await tap(tester, find.text('공지 차단'));
+    expect(find.byType(V5Dialog), findsOneWidget);
+    await tap(
+      tester,
+      find.descendant(of: find.byType(V5Button), matching: find.text('공지 차단')),
+    );
+    expect(find.text('Home'), findsOneWidget);
   });
 }

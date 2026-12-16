@@ -1,6 +1,9 @@
-import 'package:flutter/widgets.dart';
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
@@ -20,13 +23,21 @@ class V5DetailActions extends StatelessWidget {
   const V5DetailActions({super.key, required this.notice});
   final NoticeEntity notice;
 
-  static const _reactions = [
-    NoticeReaction.like,
+  static const _emojiReactions = [
     NoticeReaction.surprised,
     NoticeReaction.crying,
     NoticeReaction.thinking,
     NoticeReaction.sad,
   ];
+
+  // Keep the API's reaction keys while displaying the v5 glyphs.
+  static String _glyph(NoticeReaction reaction) => switch (reaction) {
+    NoticeReaction.surprised => '😮',
+    NoticeReaction.crying => '😢',
+    NoticeReaction.thinking => '🤔',
+    NoticeReaction.sad => '😞',
+    NoticeReaction.like => reaction.emoji,
+  };
 
   void _react(BuildContext context, NoticeReaction reaction) {
     AnalyticsRepository.click(
@@ -55,89 +66,150 @@ class V5DetailActions extends StatelessWidget {
     }
   }
 
-  Widget _icon(NoticeReaction reaction) {
-    if (reaction == NoticeReaction.like) {
-      final selected = notice.reacted(reaction);
-      return SizedBox(
-        width: selected ? 30 : 24.5,
-        height: 30,
-        child: Center(
-          child:
-              (selected
-                      ? Assets.icons.v5.detailFire
-                      : Assets.icons.v5.detailFireEmpty)
-                  .svg(),
-        ),
-      );
-    }
-    // Keep the API's sad reaction key while displaying the v5 glyph.
-    return Text(
-      reaction == NoticeReaction.sad ? '☹' : reaction.emoji,
-      style: const TextStyle(fontFamily: 'TossFace', fontSize: 30, height: 1),
+  Future<void> _reportOrBlock(
+    BuildContext context, {
+    required bool block,
+  }) async {
+    AnalyticsRepository.click(
+      block
+          ? AnalyticsEvent.noticeBlock(notice.id)
+          : AnalyticsEvent.noticeReport(notice.id),
     );
+    if (UserBloc.userOrNull(context) == null) {
+      return context.showToast(context.t.user.login.description);
+    }
+    final labels = context.t.notice.detail;
+    final confirmed = await V5Dialog(
+      title: block ? labels.block : labels.report,
+      description: block ? labels.blockDescription : labels.reportDescription,
+      confirmLabel: block ? labels.block : labels.report,
+      danger: true,
+    ).show(context);
+    if (!confirmed || !context.mounted) return;
+    context.showToast(block ? labels.blocked : labels.reported);
+    context.router.maybePop();
   }
 
   @override
   Widget build(BuildContext context) {
     final labels = context.t.notice.detail;
+    final icons = Assets.icons.v5;
+    final liked = notice.reacted(NoticeReaction.like);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 10,
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: 16,
         children: [
-          for (final reaction in _reactions)
-            _Chip(
-              identifier: 'notice.detail.reaction.${reaction.name}',
-              icon: _icon(reaction),
-              text: notice.reactionsBy(reaction).toString(),
-              selected: notice.reacted(reaction),
-              bold: reaction == NoticeReaction.like,
-              onPressed: () => _react(context, reaction),
-            ),
-          _Chip(
-            identifier: 'notice.detail.bookmark',
-            icon:
-                (notice.isBookmarked
-                        ? Assets.icons.v5.bookmark
-                        : Assets.icons.v5.bookmarkEmpty)
-                    .svg(
-                      width: 26,
-                      height: 26,
-                      colorFilter: ColorFilter.mode(
-                        notice.isBookmarked ? V5.orange500 : V5.gray900,
-                        BlendMode.srcIn,
-                      ),
+          Semantics(
+            identifier: 'notice.detail.reaction.like',
+            button: true,
+            selected: liked,
+            child: ZigglePressable(
+              onPressed: () => _react(context, NoticeReaction.like),
+              behavior: HitTestBehavior.opaque,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: liked ? V5.orange50 : V5.gray100,
+                      shape: BoxShape.circle,
+                      border: liked
+                          ? Border.all(color: V5.orange500, width: 1.5)
+                          : null,
                     ),
-            text: context.t.v5.bookmark,
-            selected: notice.isBookmarked,
-            action: true,
-            onPressed: () => _bookmark(context),
+                    child: V5FlameIcon(active: liked, size: 42),
+                  ),
+                  Text(
+                    '${notice.likes}',
+                    style: V5.label16Semi.copyWith(
+                      color: liked ? V5.orange500 : V5.gray900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          _Chip(
-            identifier: 'notice.detail.share',
-            icon: Assets.icons.v5.detailShare.svg(),
-            text: labels.share,
-            action: true,
-            onPressed: () {
-              AnalyticsRepository.click(
-                AnalyticsEvent.noticeShare(notice.id, PageSource.detail),
-              );
-              context.read<ShareCubit>().share(notice);
-            },
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 0,
+            runSpacing: 4,
+            children: [
+              for (final reaction in _emojiReactions)
+                _EmojiChip(
+                  identifier: 'notice.detail.reaction.${reaction.name}',
+                  glyph: _glyph(reaction),
+                  count: notice.reactionsBy(reaction),
+                  selected: notice.reacted(reaction),
+                  onPressed: () => _react(context, reaction),
+                ),
+            ],
           ),
-          _Chip(
-            identifier: 'notice.detail.copy',
-            icon: Assets.icons.v5.link.svg(),
-            text: labels.copy,
-            action: true,
-            onPressed: () async {
-              AnalyticsRepository.click(AnalyticsEvent.noticeCopy(notice.id));
-              final copied = await context.read<CopyLinkCubit>().copyLink(
-                notice,
-              );
-              if (copied && context.mounted) context.showToast(labels.copied);
-            },
+          const Divider(height: 1, thickness: 1, color: V5.gray200),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 32,
+            children: [
+              _ActionCircle(
+                identifier: 'notice.detail.bookmark',
+                icon: notice.isBookmarked
+                    ? icons.footerBookmarkActive
+                    : icons.footerBookmark,
+                label: context.t.v5.bookmark,
+                selected: notice.isBookmarked,
+                onPressed: () => _bookmark(context),
+              ),
+              _ActionCircle(
+                identifier: 'notice.detail.share',
+                icon: icons.footerShare,
+                label: labels.share,
+                onPressed: () {
+                  AnalyticsRepository.click(
+                    AnalyticsEvent.noticeShare(notice.id, PageSource.detail),
+                  );
+                  context.read<ShareCubit>().share(notice);
+                },
+              ),
+              _ActionCircle(
+                identifier: 'notice.detail.copy',
+                icon: icons.footerLink,
+                label: labels.copy,
+                onPressed: () async {
+                  AnalyticsRepository.click(
+                    AnalyticsEvent.noticeCopy(notice.id),
+                  );
+                  final copied = await context.read<CopyLinkCubit>().copyLink(
+                    notice,
+                  );
+                  if (copied && context.mounted) {
+                    context.showToast(labels.copied);
+                  }
+                },
+              ),
+            ],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _ReportBlockAction(
+                identifier: 'notice.detail.report',
+                icon: icons.reportFlag,
+                label: context.t.v5.reportNotice,
+                onPressed: () => _reportOrBlock(context, block: false),
+              ),
+              Text('·', style: V5.caption13.copyWith(color: V5.gray400)),
+              _ReportBlockAction(
+                identifier: 'notice.detail.block',
+                icon: icons.blockSlash,
+                label: labels.block,
+                onPressed: () => _reportOrBlock(context, block: true),
+              ),
+            ],
           ),
         ],
       ),
@@ -145,67 +217,140 @@ class V5DetailActions extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({
+class _EmojiChip extends StatelessWidget {
+  const _EmojiChip({
     required this.identifier,
-    required this.icon,
-    required this.text,
+    required this.glyph,
+    required this.count,
+    required this.selected,
     required this.onPressed,
-    this.selected,
-    this.bold = false,
-    this.action = false,
   });
+
   final String identifier;
-  final Widget icon;
-  final String text;
+  final String glyph;
+  final int count;
+  final bool selected;
   final VoidCallback onPressed;
-  final bool? selected;
-  final bool bold;
-  final bool action;
 
   @override
-  Widget build(BuildContext context) {
-    final active = selected == true;
-    return Semantics(
-      identifier: identifier,
-      button: true,
-      selected: selected,
-      child: ZigglePressable(
-        onPressed: onPressed,
-        behavior: HitTestBehavior.opaque,
-        decoration: BoxDecoration(
-          color: active ? V5.orange50 : V5.gray100,
-          borderRadius: BorderRadius.circular(25),
-          border: active ? Border.all(color: const Color(0x4dff4500)) : null,
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: active ? 12 : 13,
-            vertical: action
-                ? active
-                      ? 6
-                      : 7
-                : active
-                ? 4
-                : 5,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 7,
-            children: [
-              icon,
-              Flexible(
+  Widget build(BuildContext context) => Semantics(
+    identifier: identifier,
+    button: true,
+    selected: selected,
+    child: ZigglePressable(
+      onPressed: onPressed,
+      behavior: HitTestBehavior.opaque,
+      decoration: BoxDecoration(
+        color: selected ? V5.orange50 : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            SizedBox.square(
+              dimension: 28,
+              child: Center(
                 child: Text(
-                  text,
-                  style: (bold ? V5.label16Semi : V5.label16).copyWith(
-                    color: active ? V5.orange500 : V5.gray900,
+                  glyph,
+                  style: const TextStyle(
+                    fontFamily: 'TossFace',
+                    fontSize: 28,
+                    height: 1,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Text(
+              '$count',
+              style: V5.label14Bold.copyWith(
+                color: selected ? V5.orange500 : V5.gray600,
+              ),
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+class _ActionCircle extends StatelessWidget {
+  const _ActionCircle({
+    required this.identifier,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.selected,
+  });
+
+  final String identifier;
+  final SvgGenImage icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: identifier,
+    button: true,
+    selected: selected,
+    child: ZigglePressable(
+      onPressed: onPressed,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: V5.gray100,
+              shape: BoxShape.circle,
+            ),
+            child: icon.svg(width: 22, height: 22),
+          ),
+          Text(label, style: V5.caption13.copyWith(color: V5.gray900)),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ReportBlockAction extends StatelessWidget {
+  const _ReportBlockAction({
+    required this.identifier,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String identifier;
+  final SvgGenImage icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: identifier,
+    button: true,
+    child: ZigglePressable(
+      onPressed: onPressed,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            icon.svg(width: 16, height: 16),
+            Text(label, style: V5.caption13.copyWith(color: V5.gray500)),
+          ],
+        ),
+      ),
+    ),
+  );
 }

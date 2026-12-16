@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/cover_resize_image.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
@@ -147,20 +148,12 @@ class V5NoticeCard extends StatelessWidget {
                             minHeight: 48,
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.only(left: 14, right: 12),
+                            padding: const EdgeInsets.only(left: 10, right: 12),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              spacing: 5,
+                              spacing: 4,
                               children: [
-                                SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: Center(
-                                    child:
-                                        (liked ? icons.fire : icons.fireEmpty)
-                                            .svg(height: liked ? 24 : 22),
-                                  ),
-                                ),
+                                V5FlameIcon(active: liked, size: 32),
                                 Text(
                                   preview ? '0' : '${notice.likes}',
                                   style: const TextStyle(

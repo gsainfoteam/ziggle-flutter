@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
@@ -246,6 +247,7 @@ void main() {
     final shareRect = tester.getRect(
       find.bySemanticsIdentifier('notice.card.0.share'),
     );
+    expect(tester.getSize(find.byType(V5FlameIcon)), const Size(32, 32));
     expect(likeRect.width, greaterThanOrEqualTo(48));
     expect(likeRect.height, greaterThanOrEqualTo(48));
     expect(bookmarkRect.size, const Size(48, 48));
