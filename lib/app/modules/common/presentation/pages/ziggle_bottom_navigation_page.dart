@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gist_chatbot_flutter/gist_chatbot_flutter.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_tabs.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_navigation_bar.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -30,6 +32,7 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
     AnalyticsEvent.category(),
     AnalyticsEvent.profile(),
   ];
+  final _useV5 = UiMode.useV5;
   AnalyticsEvent _currentEvent = _events.first;
   GistChatbot? _chatbot;
   bool _chatbotOpen = false;
@@ -115,30 +118,36 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
       listenWhen: (previous, current) =>
           previous.user?.uuid != current.user?.uuid,
       listener: (_, _) => _resetChatbot(),
-      child: AutoTabsRouter.tabBar(
-        physics: const NeverScrollableScrollPhysics(),
-        routes: const [FeedRoute(), CategoryRoute(), ProfileRoute()],
-        builder: (context, child, tabController) {
-          _currentEvent = _events[tabController.index];
-          return Scaffold(
-            // Only the floating native bar wants the body drawn beneath it.
-            extendBody: ZiggleNavigationBar.isNative,
-            body: child,
-            floatingActionButton: ZiggleNavigationBar.isNative
-                ? null
-                : ZiggleChatbotButton(onPressed: _openChatbot),
-            bottomNavigationBar: ZiggleNavigationBar(
-              selectedIndex: tabController.index,
+      child: _useV5
+          ? V5Tabs(
               obscured: _chatbotOpen || covered,
-              onDestinationSelected: (index) {
-                AnalyticsRepository.click(_events[index]);
-                context.tabsRouter.setActiveIndex(index);
-              },
               onChatbotPressed: _openChatbot,
+              onPageChanged: (event) => _currentEvent = event,
+            )
+          : AutoTabsRouter.tabBar(
+              physics: const NeverScrollableScrollPhysics(),
+              routes: const [FeedRoute(), CategoryRoute(), ProfileRoute()],
+              builder: (context, child, tabController) {
+                _currentEvent = _events[tabController.index];
+                return Scaffold(
+                  // Only the floating native bar wants the body drawn beneath it.
+                  extendBody: ZiggleNavigationBar.isNative,
+                  body: child,
+                  floatingActionButton: ZiggleNavigationBar.isNative
+                      ? null
+                      : ZiggleChatbotButton(onPressed: _openChatbot),
+                  bottomNavigationBar: ZiggleNavigationBar(
+                    selectedIndex: tabController.index,
+                    obscured: _chatbotOpen || covered,
+                    onDestinationSelected: (index) {
+                      AnalyticsRepository.click(_events[index]);
+                      context.tabsRouter.setActiveIndex(index);
+                    },
+                    onChatbotPressed: _openChatbot,
+                  ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }

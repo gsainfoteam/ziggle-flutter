@@ -9,6 +9,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_button.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
@@ -47,14 +51,59 @@ class _Layout extends StatelessWidget {
             child: _BoardAnimation(
               openHidden: () async {
                 final text = TextEditingController();
-                await showCupertinoDialog(
-                  context: context,
-                  barrierDismissible: true,
-                  builder: (context) => CupertinoAlertDialog(
-                    title: const Text('enter password'),
-                    content: CupertinoTextField(controller: text),
-                  ),
-                );
+                if (UiMode.useV5) {
+                  await showV5Dialog<void>(
+                    context,
+                    barrierDismissible: true,
+                    builder: (context) => V5DialogFrame(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 20,
+                        children: [
+                          Text(
+                            'enter password',
+                            textAlign: TextAlign.center,
+                            style: V5.label16Semi,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: V5.gray100,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: TextField(
+                              controller: text,
+                              obscureText: true,
+                              style: V5.body15,
+                              cursorColor: V5.orange500,
+                              decoration: const InputDecoration.collapsed(
+                                hintText: '',
+                              ),
+                              onSubmitted: (_) => Navigator.pop(context),
+                            ),
+                          ),
+                          V5Button(
+                            label: context.t.common.confirm,
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                } else {
+                  await showCupertinoDialog(
+                    context: context,
+                    barrierDismissible: true,
+                    builder: (context) => CupertinoAlertDialog(
+                      title: const Text('enter password'),
+                      content: CupertinoTextField(controller: text),
+                    ),
+                  );
+                }
                 final password = text.text;
                 text.dispose();
                 if (!_isValidPassword(password)) return;

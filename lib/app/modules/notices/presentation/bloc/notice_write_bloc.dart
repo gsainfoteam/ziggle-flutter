@@ -37,6 +37,8 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
         emit(_Draft());
       }
     });
+    // Keep localized titles and bodies together when a translation is removed.
+    on<_ReplaceDraft>((event, emit) => emit(_Draft(event.draft)));
     on<_SetTitle>(
       (event, emit) => emit(
         _Draft(
@@ -91,6 +93,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
             await _repository.modify(
               id: notice.id,
               content: state.draft.bodies[Language.ko]!,
+              deadline: notice.deadline ?? notice.currentDeadline,
             );
           }
           if (!notice.contents.containsKey(Language.en) &&
@@ -159,6 +162,8 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
 @freezed
 class NoticeWriteEvent with _$NoticeWriteEvent {
   const factory NoticeWriteEvent.init() = _Init;
+  const factory NoticeWriteEvent.replaceDraft(NoticeWriteDraftEntity draft) =
+      _ReplaceDraft;
   const factory NoticeWriteEvent.setTitle(
     String title, [
     @Default(Language.ko) Language lang,

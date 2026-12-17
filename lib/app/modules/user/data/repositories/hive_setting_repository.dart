@@ -18,6 +18,11 @@ class HiveSettingRepository
     _box = await Hive.openBox(_boxKey);
   }
 
+  bool get useV5 => _data.useV5;
+
+  Future<void> setUseV5(bool enabled) =>
+      _box.put(_boxKey, _data.copyWith(useV5: enabled));
+
   @override
   Future<Language?> getLanguage() async {
     return Language.values.asNameMap()[_box.get(_boxKey)?.language];

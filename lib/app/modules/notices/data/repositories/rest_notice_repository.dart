@@ -16,6 +16,8 @@ import 'package:ziggle/app/modules/notices/data/models/create_notice_model.dart'
 import 'package:ziggle/app/modules/notices/data/models/get_notice_query_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/get_notices_query_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/modify_notice_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_content_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_group_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
@@ -58,6 +60,21 @@ class RestNoticeRepository implements NoticeRepository {
   }
 
   @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) =>
+      _api.getNotices(
+        GetNoticesQueryModel(
+          offset: offset,
+          my: NoticeMy.bookmarked,
+          orderBy: NoticeSort.recent,
+          lang: Language.getCurrentLanguage(),
+        ),
+      );
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) =>
+      _api.setBookmark(id, bookmarked);
+
+  @override
   Future<NoticeEntity> addReaction(int id, String emoji) {
     return _api.addReaction(id, emoji);
   }
@@ -72,36 +89,68 @@ class RestNoticeRepository implements NoticeRepository {
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   }) async {
-    final notice = await _api.getNotice(
-      id,
-      GetNoticeQueryModel(
-        lang: Language.getCurrentLanguage(),
-        isViewed: isViewed,
-      ),
-    );
-    if (getAllLanguages) {
-      final langs = notice.langs;
-      final notices = await Future.wait(
-        langs.map((lang) async {
-          final notice = await _api.getNotice(
-            id,
-            GetNoticeQueryModel(lang: lang),
-          );
-          return MapEntry(lang, notice);
-        }),
+    if (lang != null) {
+      final notice = await _api.getNotice(
+        id,
+        GetNoticeQueryModel(lang: lang, isViewed: isViewed),
       );
       return notice.copyWith(
-        langs: langs,
-        addedTitles: {
-          for (final entry in notices) entry.key: entry.value.title,
-        },
-        addedContents: {
-          for (final entry in notices) entry.key: entry.value.content,
-        },
+        addedTitles: {lang: notice.title},
+        addedContents: {lang: notice.content},
       );
     }
-    return notice;
+    final current = Language.getCurrentLanguage();
+    if (!getAllLanguages) {
+      return _api.getNotice(
+        id,
+        GetNoticeQueryModel(lang: current, isViewed: isViewed),
+      );
+    }
+    final results = await Future.wait(
+      Language.values.map((language) async {
+        try {
+          final item = await _api.getNotice(
+            id,
+            GetNoticeQueryModel(
+              lang: language,
+              isViewed: language == current ? isViewed : false,
+            ),
+          );
+          return MapEntry<Language, NoticeModel?>(language, item);
+        } catch (_) {
+          if (language == current) rethrow;
+          return MapEntry<Language, NoticeModel?>(language, null);
+        }
+      }),
+    );
+    final byLang = <Language, NoticeModel>{
+      for (final entry in results)
+        if (entry.value != null) entry.key: entry.value!,
+    };
+    final primary = byLang[current]!;
+    final langs = primary.langs;
+    final additional = <({int id, Language lang}), NoticeContentModel>{};
+    for (final language in langs) {
+      for (final item in byLang[language]?.additionalContents ?? const <NoticeContentModel>[]) {
+        additional[(id: item.id, lang: item.lang)] = item;
+      }
+    }
+    return primary.copyWith(
+      langs: langs,
+      addedTitles: {
+        for (final language in langs)
+          if (byLang[language] case final item?) language: item.title,
+      },
+      addedContents: {
+        for (final language in langs)
+          if (byLang[language] case final item?) language: item.content,
+      },
+      additionalContents: additional.isNotEmpty
+          ? additional.values.toList()
+          : primary.additionalContents,
+    );
   }
 
   @override

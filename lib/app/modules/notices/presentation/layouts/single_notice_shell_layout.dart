@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lottie/lottie.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
@@ -43,9 +45,14 @@ class SingleNoticeShellLayout extends StatelessWidget {
             return ColoredBox(
               color: Palette.white,
               child: Center(
-                  child: Lottie.asset(Assets.lotties.loading,
-                      height: MediaQuery.of(context).size.width * 0.2,
-                      width: MediaQuery.of(context).size.width * 0.2)),
+                child: UiMode.useV5
+                    ? const V5LoadingIndicator(size: 48)
+                    : Lottie.asset(
+                        Assets.lotties.loading,
+                        height: MediaQuery.of(context).size.width * 0.2,
+                        width: MediaQuery.of(context).size.width * 0.2,
+                      ),
+              ),
             );
           }
           // The detail page lives in a nested navigator whose own route never

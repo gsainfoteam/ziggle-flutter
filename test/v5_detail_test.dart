@@ -1,0 +1,639 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
+import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/enums/language.dart';
+import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_content_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_copy_link_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_share_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
+import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
+import 'package:ziggle/app/modules/notices/presentation/pages/detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/language_toggle.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
+import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
+import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
+import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/app/router.dart';
+import 'package:ziggle/app/router.gr.dart';
+import 'package:ziggle/app/values/emojis.dart';
+import 'package:ziggle/gen/strings.g.dart';
+
+class _Settings extends Fake implements HiveSettingRepository {
+  @override
+  bool useV5 = true;
+}
+
+class _Users extends Fake implements UserRepository {}
+
+class _User extends UserBloc {
+  _User(String uuid) : super(_Users(), sl()) {
+    emit(
+      UserState.done(
+        UserEntity(
+          uuid: uuid,
+          name: 'Kim',
+          email: '',
+          studentId: null,
+          consent: DateTime(2026),
+        ),
+      ),
+    );
+  }
+}
+
+class _Notices extends Fake
+    implements
+        NoticeRepository,
+        NoticeShareRepository,
+        NoticeCopyLinkRepository {
+  late NoticeEntity notice;
+  final calls = <String>[];
+  bool failBookmark = false;
+  bool failReaction = false;
+  Completer<NoticeEntity>? pendingTranslate;
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+  }) async => NoticeListEntity(total: 1, list: [notice]);
+
+  @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) async =>
+      NoticeListEntity(
+        total: notice.isBookmarked ? 1 : 0,
+        list: [if (notice.isBookmarked) notice],
+      );
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) async {
+    calls.add('bookmark $id $bookmarked');
+    if (failBookmark) throw StateError('offline');
+    notice = notice.copyWith(isBookmarked: bookmarked);
+  }
+
+  @override
+  Future<NoticeEntity> getNotice(
+    int id, {
+    bool isViewed = false,
+    bool getAllLanguages = false,
+    Language? lang,
+  }) async {
+    if (lang != null) {
+      calls.add('translate:${lang.name}');
+      if (pendingTranslate != null) return pendingTranslate!.future;
+      return (notice as NoticeModel).copyWith(
+        addedTitles: {lang: 'English title'},
+        addedContents: {lang: '<b>English</b>'},
+      );
+    }
+    if (!getAllLanguages) return notice;
+    calls.add('translate');
+    return (notice as NoticeModel).copyWith(
+      addedTitles: {...notice.titles, Language.en: 'English title'},
+      addedContents: {...notice.contents, Language.en: '<b>English</b>'},
+    );
+  }
+
+  @override
+  Future<void> deleteNotice(int id) async => calls.add('delete $id');
+
+  @override
+  Future<NoticeEntity> sendNotification(int id) async {
+    calls.add('send $id');
+    return notice = notice.copyWith(publishedAt: DateTime(2020));
+  }
+
+  @override
+  Future<NoticeEntity> addReaction(int id, String emoji) async {
+    calls.add('add $emoji');
+    if (failReaction) throw StateError('offline');
+    return notice = notice.addReaction(
+      NoticeReaction.values.singleWhere((r) => r.emoji == emoji),
+    );
+  }
+
+  @override
+  Future<NoticeEntity> removeReaction(int id, String emoji) async {
+    calls.add('remove $emoji');
+    if (failReaction) throw StateError('offline');
+    return notice = notice.removeReaction(
+      NoticeReaction.values.singleWhere((r) => r.emoji == emoji),
+    );
+  }
+
+  @override
+  Future<bool> shareNotice(NoticeEntity notice) async {
+    calls.add('share ${notice.id}');
+    return true;
+  }
+
+  @override
+  Future<bool> copyLink(NoticeEntity notice) async {
+    calls.add('copy ${notice.id}');
+    return true;
+  }
+}
+
+class _Router extends RootStackRouter {
+  @override
+  List<AutoRoute> get routes {
+    final detail = AppRouter().routes
+        .singleWhere((r) => r.name == SingleNoticeShellRoute.name)
+        .children!
+        .singleWhere((r) => r.name == DetailRoute.name);
+    return [
+      AutoRoute(
+        initial: true,
+        page: PageInfo('Home', builder: (_) => const Text('Home')),
+      ),
+      AutoRoute(
+        page: detail.page.copyWith(
+          builder: (data) => RouteEntrance(
+            // Keep the platform WebView deferred throughout the widget test.
+            animation: const AlwaysStoppedAnimation(0.0),
+            child: detail.page.builder(data),
+          ),
+        ),
+      ),
+    ];
+  }
+}
+
+void main() {
+  late _Notices repo;
+  late _Settings settings;
+  late NoticeModel notice;
+
+  setUpAll(() async {
+    await initializeDateFormatting();
+    await LocaleSettings.setLocale(AppLocale.ko);
+    LocaleSettings.setPluralResolver(
+      locale: AppLocale.ko,
+      cardinalResolver: (n, {few, many, one, other, two, zero}) =>
+          other ?? '$n',
+    );
+  });
+
+  setUp(() {
+    repo = _Notices();
+    settings = _Settings();
+    sl
+      ..registerSingleton<AnalyticsRepository>(MockAnalyticsRepository())
+      ..registerSingleton<HiveSettingRepository>(settings)
+      ..registerSingleton<NoticeRepository>(repo);
+    notice = NoticeModel(
+      id: 42,
+      views: 1,
+      createdAt: DateTime.now(),
+      title: '모집 안내',
+      content: '<b>본문</b>',
+      reactions: [],
+      author: const AuthorModel(name: '인포팀', uuid: 'author'),
+      category: NoticeCategory.recruit,
+      publishedAt: DateTime.now().add(const Duration(minutes: 10)),
+    );
+  });
+  tearDown(() => sl.reset());
+
+  Future<void> open(WidgetTester tester, {bool author = false}) async {
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    repo.notice = notice;
+    final router = _Router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<UserBloc>(
+              create: (_) => _User(author ? 'author' : 'reader'),
+            ),
+            BlocProvider(
+              create: (_) => NoticeBloc(repo, sl(), initial: notice),
+            ),
+            BlocProvider(create: (_) => ShareCubit(repo)),
+            BlocProvider(create: (_) => CopyLinkCubit(repo)),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router.config(
+              navigatorObservers: () => [AutoRouteObserver()],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    router.push(const DetailRoute());
+    // The classic page has a continuous animation. Wait for navigation only.
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> tap(WidgetTester tester, Finder target) async {
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('classic mode still opens the original detail page', (
+    tester,
+  ) async {
+    settings.useV5 = false;
+    await open(tester);
+    expect(find.byType(DetailPage), findsOneWidget);
+    expect(find.byType(V5DetailPage), findsNothing);
+  });
+  testWidgets('readers get the HTML body and no author actions', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.byType(V5DetailPage), findsOneWidget);
+    expect(
+      tester.widget<NoticeBody>(find.byType(NoticeBody)).body,
+      contains('<b>본문</b>'),
+    );
+    expect(find.text('수정 / 추가공지 작성'), findsNothing);
+    expect(find.text('삭제'), findsNothing);
+    expect(find.byType(LanguageToggle), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await tap(tester, find.text('공지'));
+    expect(find.text('Home'), findsOneWidget);
+  });
+  testWidgets('only a confirmed send publishes and hides the warning', (
+    tester,
+  ) async {
+    await open(tester, author: true);
+    final send = find.text('지금 바로 알림 보내기');
+    final warning = find.text('알림을 보내면 수정이 불가능합니다.');
+    expect(warning, findsOneWidget);
+    await tap(tester, send);
+    expect(find.text('지금 바로 알림을 보낼까요?'), findsOneWidget);
+    for (final button in find.byType(V5Button).evaluate()) {
+      expect(button.size, const Size(126, 52));
+    }
+    await tap(tester, find.text('취소'));
+    expect(repo.calls, isEmpty);
+    await tap(tester, send);
+    await tap(tester, find.text('알림 보내기'));
+    expect(repo.calls, ['send 42']);
+    expect(send, findsNothing);
+    expect(warning, findsNothing);
+    expect(find.text('수정 / 추가공지 작성'), findsOneWidget);
+    expect(find.text('삭제'), findsOneWidget);
+  });
+  testWidgets(
+    'delete requires confirmation and returns to the previous route',
+    (tester) async {
+      await open(tester, author: true);
+      await tap(tester, find.text('삭제'));
+      expect(find.text('삭제한 공지는 되돌릴 수 없어요.'), findsOneWidget);
+      await tap(tester, find.text('취소'));
+      expect(repo.calls, isEmpty);
+      await tap(tester, find.text('삭제'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(V5Dialog), matching: find.text('삭제')),
+      );
+      expect(repo.calls, ['delete 42']);
+      expect(find.text('Home'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'reactions toggle with the existing keys, share and copy use the same notice',
+    (tester) async {
+      await open(tester);
+      final emojiChips = [
+        for (final r in NoticeReaction.values)
+          if (r != NoticeReaction.like)
+            find.bySemanticsIdentifier('notice.detail.reaction.${r.name}'),
+      ];
+      final beforeRects = [for (final f in emojiChips) tester.getRect(f)];
+      for (final reaction in [NoticeReaction.like, NoticeReaction.sad]) {
+        final chip = find.bySemanticsIdentifier(
+          'notice.detail.reaction.${reaction.name}',
+        );
+        await tap(tester, chip);
+        expect(find.text('1'), findsOneWidget);
+        // Toggling a reaction must not shift any emoji chip horizontally.
+        for (var i = 0; i < emojiChips.length; i++) {
+          expect(tester.getRect(emojiChips[i]), beforeRects[i]);
+        }
+        await tap(tester, chip);
+        expect(find.text('1'), findsNothing);
+      }
+      await tap(tester, find.text('공유하기'));
+      await tap(tester, find.text('링크 복사하기'));
+      expect(repo.calls, [
+        'add 🔥',
+        'remove 🔥',
+        'add 😧',
+        'remove 😧',
+        'share 42',
+        'copy 42',
+      ]);
+      expect(find.text('복사가 완료되었습니다.'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'language switch updates the HTML and deduplicates additional notices',
+    (tester) async {
+      notice = notice.copyWith(
+        langs: Language.values,
+        deadline: DateTime(2024, 3, 10, 18),
+        additionalContents: [
+          for (final lang in Language.values)
+            NoticeContentModel(
+              id: 2,
+              lang: lang,
+              content: lang == Language.ko ? '연장' : 'Extended',
+              deadline: DateTime(2024, 3, 30, 18),
+              createdAt: DateTime(2024, 3, 8),
+            ),
+        ],
+      );
+      await open(tester);
+      expect(find.text('연장'), findsOneWidget);
+      expect(find.text('마감시각 변경'), findsOneWidget);
+      expect(find.text('2024.03.10 18:00'), findsOneWidget);
+      expect(find.text('2024.03.30 18:00'), findsOneWidget);
+      await tap(tester, find.byType(LanguageToggle));
+      expect(find.text('English title'), findsOneWidget);
+      expect(
+        tester.widget<NoticeBody>(find.byType(NoticeBody)).body,
+        contains('<b>English</b>'),
+      );
+      expect(find.text('Extended'), findsOneWidget);
+      expect(find.text('연장'), findsNothing);
+      await tap(tester, find.byType(LanguageToggle));
+      expect(find.text('모집 안내'), findsOneWidget);
+      expect(repo.calls, ['translate:en']);
+    },
+  );
+  testWidgets('the urgent deadline uses the feed chip until expiry', (
+    tester,
+  ) async {
+    notice = notice.copyWith(
+      currentDeadline: DateTime.now().add(const Duration(hours: 80)),
+    );
+    await open(tester);
+    final chip = find.text('D - 3');
+    expect(tester.widget<Text>(chip).style?.color, V5.orange500);
+    expect(find.text('기한 지남'), findsNothing);
+    await tap(tester, find.text('공지'));
+  });
+
+  testWidgets('the small button keeps its height and invokes its action', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: V5Button(
+            label: 'OK',
+            size: V5ButtonSize.small,
+            onPressed: () => taps++,
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(V5Button)).height, 34);
+    await tap(tester, find.byType(V5Button));
+    expect(taps, 1);
+  });
+
+  testWidgets('an expired deadline stays gray and pinned while scrolling', (
+    tester,
+  ) async {
+    notice = notice.copyWith(
+      currentDeadline: DateTime(2024, 3, 30, 18),
+      tags: List.generate(80, (i) => '태그$i'),
+    );
+    await open(tester);
+    final deadline = find.text('2024.03.30. 18:00');
+    expect(find.text('기한 지남'), findsOneWidget);
+    expect(tester.widget<Text>(deadline).style?.color, V5.gray600);
+    await tester.drag(find.byType(NestedScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(tester.getTopLeft(deadline).dy, inInclusiveRange(44, 100));
+    expect(find.text('모집 안내').hitTestable(), findsNothing);
+  });
+
+  testWidgets('detail bookmark chip toggles state and syncs feed and bookmarks', (
+    tester,
+  ) async {
+    repo.notice = notice;
+    final feedCubit = V5FeedCubit(repo);
+    addTearDown(feedCubit.close);
+    await feedCubit.load(V5List.feed);
+    await feedCubit.load(V5List.bookmarks);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+    expect(feedCubit.state.bookmarks.notices, isEmpty);
+
+    await open(tester);
+    final flame = find.byType(V5FlameIcon);
+    expect(tester.getSize(flame), const Size(42, 42));
+
+    final bookmark = find.bySemanticsIdentifier('notice.detail.bookmark');
+    final share = find.bySemanticsIdentifier('notice.detail.share');
+    final copy = find.bySemanticsIdentifier('notice.detail.copy');
+    expect(tester.getSize(bookmark).height, tester.getSize(share).height);
+    expect(tester.getCenter(share).dx, closeTo(tester.getCenter(flame).dx, 0.5));
+    expect(
+      tester.getCenter(share).dx - tester.getCenter(bookmark).dx,
+      closeTo(tester.getCenter(copy).dx - tester.getCenter(share).dx, 0.5),
+    );
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isFalse);
+
+    await tap(tester, bookmark);
+    expect(repo.calls, ['bookmark 42 true']);
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isTrue);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isTrue);
+    expect(feedCubit.state.bookmarks.notices.single.id, 42);
+
+    await tap(tester, bookmark);
+    expect(repo.calls, ['bookmark 42 true', 'bookmark 42 false']);
+    expect(tester.widget<Semantics>(bookmark).properties.selected, isFalse);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+    expect(feedCubit.state.bookmarks.notices, isEmpty);
+
+    repo.failBookmark = true;
+    await tap(tester, bookmark);
+    expect(find.byType(V5DetailPage), findsOneWidget);
+    expect(find.text('변경 사항을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(feedCubit.state.feed.notices.single.isBookmarked, isFalse);
+  });
+
+  testWidgets('detail footer report and block open v5 dialogs and pop', (
+    tester,
+  ) async {
+    await open(tester);
+    final icons = tester
+        .widgetList<Icon>(find.byType(Icon))
+        .map((icon) => icon.icon)
+        .toList();
+    expect(icons, [
+      Emojis.crying,
+      Emojis.surprised,
+      Emojis.thinking,
+      Emojis.anguished,
+    ]);
+    await tap(tester, find.text('공지 신고'));
+    expect(find.byType(V5Dialog), findsOneWidget);
+    await tap(tester, find.text('취소'));
+    expect(find.byType(V5DetailPage), findsOneWidget);
+
+    await tap(tester, find.text('공지 차단'));
+    expect(find.byType(V5Dialog), findsOneWidget);
+    await tap(
+      tester,
+      find.descendant(of: find.byType(V5Button), matching: find.text('공지 차단')),
+    );
+    expect(find.text('Home'), findsOneWidget);
+  });
+
+  testWidgets(
+    'detail fire and emoji reactions sync globally with feed and bookmarks (and reverse)',
+    (tester) async {
+      notice = notice.copyWith(isBookmarked: true);
+      repo.notice = notice;
+      final feedCubit = V5FeedCubit(repo);
+      addTearDown(feedCubit.close);
+      await feedCubit.load(V5List.feed);
+      await feedCubit.load(V5List.bookmarks);
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+
+      await open(tester);
+      final fireButton = find.bySemanticsIdentifier(
+        'notice.detail.reaction.like',
+      );
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isFalse);
+
+      // Detail -> Feed & Bookmarks: add fire reaction.
+      await tap(tester, fireButton);
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isTrue);
+      expect(feedCubit.state.feed.notices.single.likes, 1);
+      expect(
+        feedCubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+      expect(feedCubit.state.bookmarks.notices.single.likes, 1);
+      expect(
+        feedCubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+
+      // Detail -> Feed & Bookmarks: add another emoji reaction.
+      final cryButton = find.bySemanticsIdentifier(
+        'notice.detail.reaction.crying',
+      );
+      await tap(tester, cryButton);
+      expect(
+        feedCubit.state.feed.notices.single.reactionsBy(NoticeReaction.crying),
+        1,
+      );
+      expect(
+        feedCubit.state.bookmarks.notices.single.reactionsBy(
+          NoticeReaction.crying,
+        ),
+        1,
+      );
+
+      // Feed -> Detail: toggling fire on feed updates the open detail screen too.
+      await feedCubit.toggleLike(feedCubit.state.feed.notices.single);
+      await tester.pumpAndSettle();
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isFalse);
+
+      // Failed reaction rolls back optimistic update on feed and bookmarks.
+      repo.failReaction = true;
+      await tap(tester, fireButton);
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(
+        feedCubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isFalse,
+      );
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+    },
+  );
+
+  testWidgets(
+    'switching to English shows V5LoadingIndicator on LanguageToggle and skeleton over body while loading',
+    (tester) async {
+      final completer = Completer<NoticeEntity>();
+      repo.pendingTranslate = completer;
+      notice = notice.copyWith(langs: [Language.ko, Language.en]);
+      await open(tester);
+
+      // Tap toggle -> starts a single lang=en fetch and shows loading indicators.
+      await tester.tap(find.byType(LanguageToggle));
+      await tester.pump();
+      expect(repo.calls, ['translate:en']);
+      expect(
+        find.descendant(
+          of: find.byType(LanguageToggle),
+          matching: find.byType(V5LoadingIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(V5DetailBodySkeleton), findsWidgets);
+
+      // Tapping again while loading does not fire another request.
+      await tester.tap(find.byType(LanguageToggle));
+      await tester.pump();
+      expect(repo.calls, ['translate:en']);
+
+      // Completing the request hides loading indicators and shows English content.
+      completer.complete(
+        notice.copyWith(
+          addedTitles: {Language.en: 'English title'},
+          addedContents: {Language.en: '<p>English body</p>'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(LanguageToggle),
+          matching: find.byType(V5LoadingIndicator),
+        ),
+        findsNothing,
+      );
+      expect(find.text('English title'), findsOneWidget);
+    },
+  );
+}

@@ -1,8 +1,16 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
+import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+
+class _V5Settings extends Fake implements HiveSettingRepository {
+  @override
+  bool useV5 = true;
+}
 
 DioException _dioError(int statusCode) {
   final options = RequestOptions(path: '/');
@@ -47,5 +55,127 @@ void main() {
   testWidgets('shows an error without a status code', (tester) async {
     await showToast(tester, Exception('offline'));
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets(
+    'v5 mode renders Figma V5Toast pill, supports success/error, hides 401, and auto-dismisses after 2s',
+    (tester) async {
+      sl.registerSingleton<HiveSettingRepository>(_V5Settings());
+      addTearDown(() async {
+        V5Toast.dismiss();
+        await sl.reset();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => context.showToast(
+                      '복사가 완료되었습니다.',
+                      type: ToastType.success,
+                    ),
+                    child: const Text('success'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.showToast(
+                      '오류가 발생했어요.',
+                      statusCode: 500,
+                    ),
+                    child: const Text('error'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.showToast('auth', statusCode: 401),
+                    child: const Text('unauth'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 401 is still suppressed in v5.
+      await tester.tap(find.text('unauth'));
+      await tester.pump();
+      expect(find.byType(V5Toast), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Success shows V5Toast pill (not SnackBar) and auto-dismisses after 2s.
+      await tester.tap(find.text('success'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(V5Toast), findsOneWidget);
+      expect(tester.widget<V5Toast>(find.byType(V5Toast)).type, ToastType.success);
+      expect(find.text('복사가 완료되었습니다.'), findsOneWidget);
+
+      await tester.pump(V5Toast.displayDuration);
+      await tester.pumpAndSettle();
+      expect(find.byType(V5Toast), findsNothing);
+
+      // Error shows alert V5Toast pill.
+      await tester.tap(find.text('error'));
+      await tester.pumpAndSettle();
+      expect(find.byType(V5Toast), findsOneWidget);
+      expect(tester.widget<V5Toast>(find.byType(V5Toast)).type, ToastType.error);
+    },
+  );
+
+  testWidgets('V5Toast lifts above tab bar inside V5ToastTabBarScope', (
+    tester,
+  ) async {
+    sl.registerSingleton<HiveSettingRepository>(_V5Settings());
+    addTearDown(() async {
+      V5Toast.dismiss();
+      await sl.reset();
+    });
+
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(393, 852),
+            viewPadding: EdgeInsets.only(bottom: 34),
+          ),
+          child: Scaffold(
+            body: Builder(
+              builder: (plainCtx) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => plainCtx.showToast('plain'),
+                    child: const Text('plain'),
+                  ),
+                  V5ToastTabBarScope(
+                    child: Builder(
+                      builder: (tabCtx) => TextButton(
+                        onPressed: () => tabCtx.showToast('tab'),
+                        child: const Text('tab'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('plain'));
+    await tester.pumpAndSettle();
+    final plainBottom = tester.getBottomLeft(find.byType(V5Toast)).dy;
+
+    await tester.tap(find.text('tab'));
+    await tester.pumpAndSettle();
+    final tabBottom = tester.getBottomLeft(find.byType(V5Toast)).dy;
+
+    // 852 - (34 + 12) = 806; tab bar toast sits significantly higher.
+    expect(plainBottom, closeTo(806, 1));
+    expect(tabBottom, lessThan(plainBottom - 50));
   });
 }

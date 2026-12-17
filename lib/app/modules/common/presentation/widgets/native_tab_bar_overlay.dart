@@ -1,22 +1,50 @@
-import 'package:flutter/foundation.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// One destination of [NativeTabBarOverlay], described by SF Symbol names.
+/// One destination of [NativeTabBarOverlay].
 class NativeTabDestination {
+  /// Draws SF Symbols, by name.
   const NativeTabDestination({
     required this.label,
-    required this.symbol,
-    required this.selectedSymbol,
-  });
+    required String symbol,
+    required String selectedSymbol,
+  }) : icon = symbol,
+       selectedIcon = selectedSymbol,
+       isAsset = false,
+       isAction = false;
+
+  /// Draws template images from `ios/Runner/Assets.xcassets`, by name.
+  ///
+  /// An [isAction] destination only reports the tap: the native bar never
+  /// selects it and keeps [NativeTabBarOverlay.selectedIndex] selected.
+  const NativeTabDestination.asset({
+    required this.label,
+    required String image,
+    required String selectedImage,
+    this.isAction = false,
+  }) : icon = image,
+       selectedIcon = selectedImage,
+       isAsset = true;
 
   final String label;
-  final String symbol;
-  final String selectedSymbol;
+  final String icon;
+  final String selectedIcon;
+  final bool isAsset;
+  final bool isAction;
+
+  Map<String, Object> _encode() => {
+    'label': label,
+    'icon': icon,
+    'selectedIcon': selectedIcon,
+    'isAsset': isAsset,
+    'isAction': isAction,
+  };
 }
 
-/// Shows the iOS 26 Liquid Glass tab bar and chatbot button, drawn by UIKit
-/// above the Flutter view (`ios/Runner/NativeTabBarOverlay.swift`).
+/// Shows the iOS 26 Liquid Glass tab bar, and optionally a chatbot button
+/// beside it, drawn by UIKit above the Flutter view
+/// (`ios/Runner/NativeTabBarOverlay.swift`).
 ///
 /// They used to be platform views. With a platform view on screen Flutter
 /// composites every frame around it and synchronises its presentation with
@@ -29,27 +57,35 @@ class NativeTabDestination {
 /// Flutter route, [obscured] must be set whenever anything covers the shell
 /// (pushed pages, dialogs, sheets); the bar then slides off screen.
 ///
-/// Only one instance may be mounted at a time.
+/// There is one native bar. When a new instance mounts before the old one is
+/// disposed, as on a router reset, the new one takes the bar over and the
+/// old one stops driving it.
 class NativeTabBarOverlay extends StatefulWidget {
   const NativeTabBarOverlay({
     super.key,
     required this.destinations,
     required this.selectedIndex,
     required this.onTap,
-    required this.onChatbotPressed,
-    required this.chatbotLabel,
+    this.onChatbotPressed,
+    this.chatbotLabel,
     required this.tint,
     required this.unselectedItemTint,
     required this.obscured,
-  });
+  }) : assert(
+         (onChatbotPressed == null) == (chatbotLabel == null),
+         'The chatbot button needs both a callback and a label.',
+       );
 
   final List<NativeTabDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onTap;
-  final VoidCallback onChatbotPressed;
+
+  /// Shows a glass chatbot button beside the bar. Without it the bar spans
+  /// the width of the screen.
+  final VoidCallback? onChatbotPressed;
 
   /// Accessibility label of the chatbot button.
-  final String chatbotLabel;
+  final String? chatbotLabel;
   final Color tint;
   final Color unselectedItemTint;
 
@@ -67,12 +103,21 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
   /// indicator.
   static const _fallbackHeight = 50.0;
 
+  /// The instance driving the native bar: the one mounted last. A router
+  /// reset mounts the new shell before it disposes the old one, which must
+  /// then neither send its stale state nor remove the bar and the channel
+  /// handler that the new one uses.
+  static _NativeTabBarOverlayState? _owner;
+
+  bool get _isOwner => identical(_owner, this);
+
   double? _height;
   Map<String, Object?>? _sent;
 
   @override
   void initState() {
     super.initState();
+    _owner = this;
     _channel.setMethodCallHandler(_onMethodCall);
   }
 
@@ -90,19 +135,18 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
-    _channel.invokeMethod<void>('dispose');
+    if (_isOwner) {
+      _owner = null;
+      _channel.setMethodCallHandler(null);
+      _channel.invokeMethod<void>('dispose');
+    }
     super.dispose();
   }
 
   Map<String, Object?> _config() {
     final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return {
-      'labels': [for (final d in widget.destinations) d.label],
-      'symbols': [for (final d in widget.destinations) d.symbol],
-      'selectedSymbols': [
-        for (final d in widget.destinations) d.selectedSymbol,
-      ],
+      'items': [for (final d in widget.destinations) d._encode()],
       'selectedIndex': widget.selectedIndex,
       'tint': widget.tint.toARGB32(),
       'unselectedTint': widget.unselectedItemTint.toARGB32(),
@@ -116,8 +160,9 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
   /// Sends the state after this frame, once the Flutter view is in its
   /// window. Skips calls that would not change anything.
   void _scheduleSync() {
+    if (!_isOwner) return;
     final config = _config();
-    if (_sameConfig(config, _sent)) return;
+    if (const DeepCollectionEquality().equals(config, _sent)) return;
     _sent = config;
     WidgetsBinding.instance.addPostFrameCallback((_) => _send(config));
   }
@@ -129,7 +174,7 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
   static const _windowRetryDelay = Duration(milliseconds: 100);
 
   Future<void> _send(Map<String, Object?> config, [int attempt = 0]) async {
-    if (!mounted || !identical(_sent, config)) return;
+    if (!mounted || !_isOwner || !identical(_sent, config)) return;
     try {
       final height = await _channel.invokeMethod<double>('update', config);
       if (mounted && height != null && height > 0) _setHeight(height);
@@ -144,20 +189,6 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
     }
   }
 
-  static bool _sameConfig(Map<String, Object?> a, Map<String, Object?>? b) {
-    if (b == null || a.length != b.length) return false;
-    for (final entry in a.entries) {
-      final other = b[entry.key];
-      final value = entry.value;
-      if (value is List && other is List) {
-        if (!listEquals(value, other)) return false;
-      } else if (value != other) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   void _setHeight(double height) {
     if (height == _height) return;
     setState(() => _height = height);
@@ -170,7 +201,7 @@ class _NativeTabBarOverlayState extends State<NativeTabBarOverlay> {
         final index = (args?['index'] as num?)?.toInt();
         if (index != null) widget.onTap(index);
       case 'chatbotPressed':
-        widget.onChatbotPressed();
+        widget.onChatbotPressed?.call();
       case 'heightChanged':
         final height = (args?['height'] as num?)?.toDouble();
         if (mounted && height != null && height > 0) _setHeight(height);
