@@ -30,10 +30,27 @@ class AppRouter extends RootStackRouter {
   Timer? _splashTimer;
   bool _splashMinimumPassed = false;
   bool _leavingV5Splash = false;
+  bool _replayingSplash = false;
 
   /// 스플래시를 벗어났는지. 그 전에 들어온 링크는 [_pendingLink]에 둔다.
   bool _splashLeft = false;
   String? _pendingLink;
+
+  /// 새 UI(v5)로 전환할 때 [V5SplashPage]를 한 번 재생한 뒤 홈으로 페이드한다.
+  void replayV5Splash() {
+    _splashTimer?.cancel();
+    _splashTimer = null;
+    _splashMinimumPassed = false;
+    _splashLeft = false;
+    _replayingSplash = true;
+    unawaited(replaceAll([const SplashRoute()], updateExistingRoutes: false));
+  }
+
+  @override
+  void dispose() {
+    _splashTimer?.cancel();
+    super.dispose();
+  }
 
   /// 들어온 링크를 연다. 링크는 이 함수에서만 열어서 같은 링크를 두 번 열지
   /// 않는다.
@@ -111,7 +128,10 @@ class AppRouter extends RootStackRouter {
     // 스플래시는 스택의 맨 아래에만 둔다. `/`로 가는 링크(예: 푸시 알림의
     // path)는 실행 중인 앱 위에 스플래시를 다시 넣으려 하는데, 이때는 그대로 둔다.
     // 앱을 켤 때와 가드 재평가 중에는 스택이 비어 있다.
-    if (router.stack.isNotEmpty) return resolver.next(false);
+    if (router.stack.isNotEmpty && !_replayingSplash) {
+      return resolver.next(false);
+    }
+    _replayingSplash = false;
     final minimum = UiMode.useV5 ? v5SplashMinimum : splashMinimum;
     _splashTimer ??= Timer(minimum, () {
       _splashMinimumPassed = true;

@@ -8,6 +8,7 @@ import 'package:lottie/lottie.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_splash_page.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -24,6 +25,8 @@ import 'package:ziggle/gen/assets.gen.dart';
 class _Settings extends Fake implements HiveSettingRepository {
   @override
   bool useV5 = true;
+  @override
+  Future<void> setUseV5(bool enabled) async => useV5 = enabled;
 }
 
 class _AuthRepo extends Fake implements AuthRepository {}
@@ -244,4 +247,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('HOME'), findsOneWidget);
   });
+
+  testWidgets(
+    'enabling v5 replays V5SplashPage and fades to home; disabling switches immediately',
+    (tester) async {
+      await tester.runAsync(() => V5SplashPage.preload());
+      settings.useV5 = false;
+      auth.set(const AuthState.authenticated());
+      user.changeUser(_consentedUser);
+
+      final router = _TestRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router.config(
+            reevaluateListenable: ReevaluateListenable.stream(
+              MergeStream([auth.stream, user.stream]),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(AppRouter.splashMinimum);
+      await tester.pumpAndSettle();
+      expect(find.text('HOME'), findsOneWidget);
+
+      // Turning on v5 replays V5SplashPage for 2.4s, then fades into home.
+      final homeContext = tester.element(find.text('HOME'));
+      unawaited(UiMode.change(homeContext, true));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(V5SplashPage), findsOneWidget);
+      expect(find.text('HOME'), findsNothing);
+
+      // Still on V5SplashPage mid-animation.
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byType(V5SplashPage), findsOneWidget);
+
+      // After 2.4s total, fades to home with FadeTransition.
+      await tester.pump(const Duration(milliseconds: 1250));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(FadeTransition), findsWidgets);
+      await tester.pumpAndSettle();
+      expect(find.text('HOME'), findsOneWidget);
+      expect(find.byType(V5SplashPage), findsNothing);
+
+      // Turning off v5 switches straight to home without replaying splash.
+      final v5HomeContext = tester.element(find.text('HOME'));
+      unawaited(UiMode.change(v5HomeContext, false));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byType(V5SplashPage), findsNothing);
+      expect(find.byType(SplashPage), findsNothing);
+      expect(find.text('HOME'), findsOneWidget);
+    },
+  );
 }
