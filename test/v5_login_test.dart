@@ -1,0 +1,265 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart';
+import 'package:ziggle/app/modules/auth/presentation/pages/login_page.dart';
+import 'package:ziggle/app/modules/auth/presentation/v5/v5_login_page.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
+import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
+import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
+import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/app/router.dart';
+import 'package:ziggle/app/router.gr.dart';
+import 'package:ziggle/gen/assets.gen.dart';
+import 'package:ziggle/gen/strings.g.dart';
+
+class _FakeVideoPlayerPlatform extends VideoPlayerPlatform
+    with MockPlatformInterfaceMixin {
+  int _nextId = 1;
+  final calls = <String>[];
+  final controllers = <int, StreamController<VideoEvent>>{};
+  bool looping = false;
+  double volume = 1.0;
+  bool mixWithOthers = false;
+
+  @override
+  Future<void> init() async {
+    calls.add('init');
+  }
+
+  @override
+  Future<int?> create(DataSource dataSource) async {
+    final id = _nextId++;
+    calls.add('create:${dataSource.asset}');
+    late final StreamController<VideoEvent> stream;
+    stream = StreamController<VideoEvent>.broadcast(
+      onListen: () {
+        scheduleMicrotask(() {
+          if (!stream.isClosed) {
+            stream.add(
+              VideoEvent(
+                eventType: VideoEventType.initialized,
+                duration: const Duration(seconds: 15),
+                size: const Size(720, 1440),
+              ),
+            );
+          }
+        });
+      },
+    );
+    controllers[id] = stream;
+    return id;
+  }
+
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {
+    this.mixWithOthers = mixWithOthers;
+    calls.add('mixWithOthers:$mixWithOthers');
+  }
+
+  @override
+  Future<void> setLooping(int textureId, bool looping) async {
+    this.looping = looping;
+    calls.add('loop:$looping');
+  }
+
+  @override
+  Future<void> setVolume(int textureId, double volume) async {
+    this.volume = volume;
+    calls.add('volume:$volume');
+  }
+
+  @override
+  Future<void> play(int textureId) async {
+    calls.add('play');
+  }
+
+  @override
+  Future<void> pause(int textureId) async {
+    calls.add('pause');
+  }
+
+  @override
+  Future<void> seekTo(int textureId, Duration position) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int textureId, double speed) async {}
+
+  @override
+  Future<Duration> getPosition(int textureId) async => Duration.zero;
+
+  @override
+  Future<void> dispose(int textureId) async {
+    calls.add('dispose');
+    await controllers.remove(textureId)?.close();
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int textureId) =>
+      controllers[textureId]!.stream;
+
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) =>
+      ColoredBox(key: ValueKey('video-${options.playerId}'), color: Colors.black12);
+}
+
+class _AuthRepo extends Fake implements AuthRepository {
+  int loginCount = 0;
+
+  @override
+  Stream<bool> get isSignedIn => const Stream.empty();
+
+  @override
+  Future<void> login() async {
+    loginCount++;
+  }
+}
+
+class _UserRepo extends Fake implements UserRepository {
+  @override
+  Stream<UserEntity?> get me => const Stream.empty();
+
+  @override
+  Future<UserEntity?> refetchMe() async => null;
+}
+
+class _Settings extends Fake implements HiveSettingRepository {
+  @override
+  bool useV5 = true;
+}
+
+void main() {
+  late _FakeVideoPlayerPlatform fakeVideo;
+  late VideoPlayerPlatform originalPlatform;
+  late _AuthRepo authRepo;
+  late AuthBloc authBloc;
+  late UserBloc userBloc;
+  late _Settings settings;
+
+  setUpAll(() async {
+    await LocaleSettings.setLocale(AppLocale.ko);
+  });
+
+  setUp(() {
+    originalPlatform = VideoPlayerPlatform.instance;
+    fakeVideo = _FakeVideoPlayerPlatform();
+    VideoPlayerPlatform.instance = fakeVideo;
+
+    authRepo = _AuthRepo();
+    authBloc = AuthBloc(authRepo, MockAnalyticsRepository());
+    userBloc = UserBloc(_UserRepo(), MockAnalyticsRepository());
+    settings = _Settings();
+    sl
+      ..registerSingleton<AnalyticsRepository>(MockAnalyticsRepository())
+      ..registerSingleton<HiveSettingRepository>(settings)
+      ..registerSingleton<AuthBloc>(authBloc)
+      ..registerSingleton<UserBloc>(userBloc);
+  });
+
+  tearDown(() async {
+    VideoPlayerPlatform.instance = originalPlatform;
+    await Future.wait([authBloc.close(), userBloc.close()]);
+    await sl.reset();
+  });
+
+  testWidgets(
+    'V5LoginPage autoplays muted looping schoolyard video, handles lifecycle, and triggers login',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: const MaterialApp(home: V5LoginPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(fakeVideo.calls, contains('create:${Assets.videos.schoolyard}'));
+      expect(fakeVideo.looping, isTrue);
+      expect(fakeVideo.volume, 0.0);
+      expect(fakeVideo.mixWithOthers, isTrue);
+      expect(fakeVideo.calls.where((c) => c == 'play'), hasLength(1));
+
+      // Video uses cover + bottomCenter so the upper sky crops first.
+      final fitted = tester.widget<FittedBox>(find.byType(FittedBox).first);
+      expect(fitted.fit, BoxFit.cover);
+      expect(fitted.alignment, Alignment.bottomCenter);
+
+      // Bottom area uses V5Button L (52px) and triggers AuthEvent.login.
+      final buttonFinder = find.byType(V5Button);
+      expect(buttonFinder, findsOneWidget);
+      expect(tester.getSize(buttonFinder).height, 52);
+      expect(find.bySemanticsIdentifier('login.button'), findsOneWidget);
+
+      await tester.tap(buttonFinder);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(authRepo.loginCount, 1);
+
+      // App backgrounding pauses and resuming restarts playback.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(fakeVideo.calls.last, 'pause');
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(fakeVideo.calls.last, 'play');
+
+      // Disposing the screen disposes the video controller.
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(find.byType(V5LoginPage), findsNothing);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(fakeVideo.calls, contains('dispose'));
+    },
+  );
+
+  testWidgets('AppRouter selects V5LoginPage in v5 mode and LoginPage in classic mode', (
+    tester,
+  ) async {
+    Future<void> pumpLogin({required bool useV5}) async {
+      settings.useV5 = useV5;
+      final router = AppRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp.router(
+              routerConfig: router.config(
+                deepLinkBuilder: (_) => const DeepLink([LoginRoute()]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+
+    await pumpLogin(useV5: true);
+    expect(find.byType(V5LoginPage), findsOneWidget);
+    expect(find.byType(LoginPage), findsNothing);
+
+    await pumpLogin(useV5: false);
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(V5LoginPage), findsNothing);
+
+    // Classic LoginPage has a periodic timer in _BoardAnimation; dispose cleanly.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}

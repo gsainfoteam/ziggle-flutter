@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sheet/route.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/auth/presentation/v5/v5_login_page.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_splash_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
@@ -169,7 +170,7 @@ class AppRouter extends RootStackRouter {
       ),
       CustomRoute(
         path: '/login',
-        page: LoginRoute.page,
+        page: _withV5(LoginRoute.page, (_) => const V5LoginPage()),
         customRouteBuilder: _v5FadeFromSplashRoute,
       ),
       CustomRoute(

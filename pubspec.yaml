@@ -65,6 +65,9 @@ dependencies:
   hive_ce: ^2.16.0
   hive_ce_flutter: ^2.3.2
   bloc_concurrency: ^0.3.0
+  # video_player_android 2.9.6+가 AGP built-in Kotlin을 요구하므로 2.9.5와 호환되는 버전으로 고정한다.
+  video_player: 2.11.1
+  video_player_android: 2.9.5
 
 
 dev_dependencies:
@@ -85,6 +88,7 @@ dev_dependencies:
   hive_ce_generator: ^1.11.2
   plugin_platform_interface: ^2.1.8
   flutter_web_auth_2_platform_interface: ^5.0.0
+  video_player_platform_interface: ^6.6.0
 
 # TODO: Remove once auto_route_generator allows analyzer 14.
 # https://github.com/Milad-Akarie/auto_route_library/pull/2339
@@ -106,6 +110,7 @@ flutter:
     - assets/fonts/TossFace/LICENSE
     - assets/fonts/BithumbGothic/OFL.txt
     - assets/lotties/
+    - assets/videos/
   fonts:
     - family: BithumbGothic
       fonts:
