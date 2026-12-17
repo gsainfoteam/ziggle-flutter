@@ -42,7 +42,8 @@
       "ok": "OK",
       "additionalHint": "Enter your update",
       "changeDue": "Change deadline",
-      "today": "Today"
+      "today": "Today",
+      "translateUnavailable": "Translation is unavailable. Try again later."
     },
     "sendNowTitle": "Send a notification now?",
     "sendNowDescription": "You can’t edit this notice after sending the notification.",

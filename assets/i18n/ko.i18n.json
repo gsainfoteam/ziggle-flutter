@@ -42,7 +42,8 @@
       "ok": "확인",
       "additionalHint": "추가로 알릴 내용을 입력하세요",
       "changeDue": "마감일 변경",
-      "today": "오늘"
+      "today": "오늘",
+      "translateUnavailable": "지금은 번역을 사용할 수 없어요. 잠시 후 다시 시도해 주세요."
     },
     "sendNowTitle": "지금 바로 알림을 보낼까요?",
     "sendNowDescription": "알림을 보내면 공지를 수정할 수 없어요.",

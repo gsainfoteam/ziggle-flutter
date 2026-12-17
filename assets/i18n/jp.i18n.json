@@ -42,7 +42,8 @@
       "ok": "確認",
       "additionalHint": "追加のお知らせを入力してください",
       "changeDue": "締切を変更",
-      "today": "今日"
+      "today": "今日",
+      "translateUnavailable": "現在、翻訳を利用できません。後ほどお試しください。"
     },
     "sendNowTitle": "今すぐ通知を送りますか？",
     "sendNowDescription": "通知を送るとお知らせを編集できなくなります。",

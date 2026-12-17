@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -57,6 +59,7 @@ class _Repository extends Fake
   NoticeWriteDraftModel? saved;
   final requests = <String>[];
   DateTime? newDeadline;
+  Object? translateError;
   NoticeModel notice = NoticeModel(
     id: 42,
     views: 0,
@@ -97,6 +100,8 @@ class _Repository extends Fake
     required Language targetLang,
   }) async {
     requests.add('translate ${targetLang.name} $text');
+    final error = translateError;
+    if (error != null) throw error;
     return '<p>Translated body</p>';
   }
 
@@ -204,6 +209,7 @@ void main() {
       ..registerFactory(() => TagBloc(repo));
   });
   tearDown(() async {
+    V5Toast.dismiss();
     router.dispose();
     await sl.reset();
   });
@@ -542,5 +548,93 @@ void main() {
     expect(find.byType(V5DialogFrame), findsNothing);
     final editor = tester.widget<QuillEditor>(find.byType(QuillEditor));
     expect(editor.controller.document.toPlainText(), contains('Ziggle'));
+  });
+
+  testWidgets(
+    'translation failure shows friendly v5 error toast instead of DioException',
+    (tester) async {
+      final requestOptions = RequestOptions(path: '/ai/translate');
+      repo.translateError = DioException.badResponse(
+        statusCode: 404,
+        requestOptions: requestOptions,
+        response: Response<void>(
+          statusCode: 404,
+          requestOptions: requestOptions,
+        ),
+      );
+      await open(tester);
+      await typeBody(tester, '본문');
+      await tap(tester, 'English');
+      await tap(tester, 'AI로 번역해서 시작하기');
+
+      expect(repo.requests.single, contains('translate en <p>본문</p>'));
+      final toast = tester.widget<V5Toast>(find.byType(V5Toast));
+      expect(toast.type, ToastType.error);
+      expect(
+        toast.message,
+        '지금은 번역을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      );
+      expect(find.textContaining('DioException'), findsNothing);
+
+      // 401 errors remain suppressed by showToast.
+      V5Toast.dismiss();
+      await tester.pump();
+      repo.translateError = DioException.badResponse(
+        statusCode: 401,
+        requestOptions: requestOptions,
+        response: Response<void>(
+          statusCode: 401,
+          requestOptions: requestOptions,
+        ),
+      );
+      await tap(tester, 'AI로 번역해서 시작하기');
+      expect(find.byType(V5Toast), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'edit English flow also shows friendly v5 error toast on translation failure',
+    (tester) async {
+      final requestOptions = RequestOptions(path: '/ai/translate');
+      repo.translateError = DioException.badResponse(
+        statusCode: 404,
+        requestOptions: requestOptions,
+        response: Response<void>(
+          statusCode: 404,
+          requestOptions: requestOptions,
+        ),
+      );
+      await open(tester, edit: true);
+      await tap(tester, '영어 공지 작성');
+      await tap(tester, 'AI로 번역해서 시작하기');
+
+      expect(repo.requests.single, contains('translate en <p>원문</p>'));
+      final toast = tester.widget<V5Toast>(find.byType(V5Toast));
+      expect(toast.type, ToastType.error);
+      expect(
+        toast.message,
+        '지금은 번역을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      );
+      expect(find.textContaining('DioException'), findsNothing);
+    },
+  );
+
+  test('translateUnavailable translations are defined for all four locales', () async {
+    expect(
+      (await AppLocale.ko.build()).v5.compose.translateUnavailable,
+      '지금은 번역을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.',
+    );
+    expect(
+      (await AppLocale.en.build()).v5.compose.translateUnavailable,
+      'Translation is unavailable. Try again later.',
+    );
+    expect(
+      (await AppLocale.jp.build()).v5.compose.translateUnavailable,
+      '現在、翻訳を利用できません。後ほどお試しください。',
+    );
+    expect(
+      (await AppLocale.ru.build()).v5.compose.translateUnavailable,
+      'Перевод сейчас недоступен. Попробуйте позже.',
+    );
   });
 }

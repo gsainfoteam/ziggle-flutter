@@ -183,8 +183,10 @@ class _V5ComposePageState extends State<V5ComposePage> {
           _en.body.html = value.body;
           _changed();
         },
-        error: (value) =>
-            context.showToast(value.message, statusCode: value.statusCode),
+        error: (value) => context.showToast(
+          t.translateUnavailable,
+          statusCode: value.statusCode,
+        ),
       ),
       builder: (context, state) => Scaffold(
         backgroundColor: V5.gray50,
