@@ -110,14 +110,14 @@ class _V5DetailContentState extends State<V5DetailContent> {
   final _scroll = ScrollController();
   final _language = Language.getCurrentLanguage();
   bool _loading = false;
-  NoticeEntity? _translations;
+  final _localized = <Language, NoticeEntity>{};
   Language? _selected;
 
   void resetLanguage() {
     // Edits can change both the original and its translation.
-    if (_translations != null || _selected != null) {
+    if (_localized.isNotEmpty || _selected != null) {
       setState(() {
-        _translations = null;
+        _localized.clear();
         _selected = null;
       });
     }
@@ -131,13 +131,14 @@ class _V5DetailContentState extends State<V5DetailContent> {
 
   Future<void> _switchLanguage(NoticeEntity notice, bool english) async {
     if (_loading) return;
+    V5Haptics.selection();
     final next = english ? Language.en : Language.ko;
-    if (_translations == null && !notice.contents.containsKey(next)) {
+    if (!_localized.containsKey(next) && !notice.contents.containsKey(next)) {
       setState(() => _loading = true);
       try {
-        _translations = await sl<NoticeRepository>().getNotice(
+        _localized[next] = await sl<NoticeRepository>().getNotice(
           notice.id,
-          getAllLanguages: true,
+          lang: next,
         );
       } catch (error) {
         if (mounted) {
@@ -156,7 +157,7 @@ class _V5DetailContentState extends State<V5DetailContent> {
     final notice = widget.notice;
     final isAuthor = widget.isAuthor;
     final lang = _selected ?? _language;
-    final text = _translations ?? notice;
+    final text = _localized[lang] ?? notice;
     final images = notice.images;
     final deadline = widget.deadline ?? notice.currentDeadline;
     final langs = widget.preview ? notice.contents.keys : notice.langs;
@@ -196,12 +197,30 @@ class _V5DetailContentState extends State<V5DetailContent> {
             if (isAuthor)
               _section(V5AuthorMenu(notice: notice), fullWidth: true),
             _section(
-              Semantics(
-                identifier: 'notice.detail.title',
-                child: Text(
-                  text.titles[lang] ?? text.titles.current,
-                  style: V5.title25,
-                ),
+              Stack(
+                children: [
+                  Opacity(
+                    opacity: _loading ? 0 : 1,
+                    child: Semantics(
+                      identifier: 'notice.detail.title',
+                      child: Text(
+                        text.titles[lang] ?? text.titles.current,
+                        style: V5.title25,
+                      ),
+                    ),
+                  ),
+                  if (_loading)
+                    const Positioned.fill(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: V5SkeletonBox(
+                          width: 240,
+                          height: 30,
+                          radius: 8,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             _section(
@@ -263,12 +282,37 @@ class _V5DetailContentState extends State<V5DetailContent> {
                 ),
               ),
             _section(
-              NoticeBody(
-                body:
-                    _bodyStyle + (text.contents[lang] ?? text.contents.current),
-                placeholderBuilder: widget.preview
-                    ? null
-                    : (animate) => V5DetailBodySkeleton(animate: animate),
+              Stack(
+                children: [
+                  IgnorePointer(
+                    ignoring: _loading,
+                    child: NoticeBody(
+                      body:
+                          _bodyStyle +
+                          (text.contents[lang] ?? text.contents.current),
+                      placeholderBuilder: widget.preview
+                          ? null
+                          : (animate) => V5DetailBodySkeleton(animate: animate),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      ignoring: !_loading,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOut,
+                        switchOutCurve: Curves.easeOut,
+                        child: _loading
+                            ? const ColoredBox(
+                                key: ValueKey('language-loading-skeleton'),
+                                color: Colors.white,
+                                child: V5DetailBodySkeleton(),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             _section(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,6 +9,8 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -72,6 +76,7 @@ class _Notices extends Fake
   final calls = <String>[];
   bool failBookmark = false;
   bool failReaction = false;
+  Completer<NoticeEntity>? pendingTranslate;
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -102,7 +107,16 @@ class _Notices extends Fake
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   }) async {
+    if (lang != null) {
+      calls.add('translate:${lang.name}');
+      if (pendingTranslate != null) return pendingTranslate!.future;
+      return (notice as NoticeModel).copyWith(
+        addedTitles: {lang: 'English title'},
+        addedContents: {lang: '<b>English</b>'},
+      );
+    }
     if (!getAllLanguages) return notice;
     calls.add('translate');
     return (notice as NoticeModel).copyWith(
@@ -383,7 +397,7 @@ void main() {
       expect(find.text('연장'), findsNothing);
       await tap(tester, find.byType(LanguageToggle));
       expect(find.text('모집 안내'), findsOneWidget);
-      expect(repo.calls, ['translate']);
+      expect(repo.calls, ['translate:en']);
     },
   );
   testWidgets('the urgent deadline uses the feed chip until expiry', (
@@ -575,6 +589,51 @@ void main() {
         isFalse,
       );
       expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+    },
+  );
+
+  testWidgets(
+    'switching to English shows V5LoadingIndicator on LanguageToggle and skeleton over body while loading',
+    (tester) async {
+      final completer = Completer<NoticeEntity>();
+      repo.pendingTranslate = completer;
+      notice = notice.copyWith(langs: [Language.ko, Language.en]);
+      await open(tester);
+
+      // Tap toggle -> starts a single lang=en fetch and shows loading indicators.
+      await tester.tap(find.byType(LanguageToggle));
+      await tester.pump();
+      expect(repo.calls, ['translate:en']);
+      expect(
+        find.descendant(
+          of: find.byType(LanguageToggle),
+          matching: find.byType(V5LoadingIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(V5DetailBodySkeleton), findsWidgets);
+
+      // Tapping again while loading does not fire another request.
+      await tester.tap(find.byType(LanguageToggle));
+      await tester.pump();
+      expect(repo.calls, ['translate:en']);
+
+      // Completing the request hides loading indicators and shows English content.
+      completer.complete(
+        notice.copyWith(
+          addedTitles: {Language.en: 'English title'},
+          addedContents: {Language.en: '<p>English body</p>'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(LanguageToggle),
+          matching: find.byType(V5LoadingIndicator),
+        ),
+        findsNothing,
+      );
+      expect(find.text('English title'), findsOneWidget);
     },
   );
 }

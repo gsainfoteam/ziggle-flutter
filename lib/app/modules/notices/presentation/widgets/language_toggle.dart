@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/values/palette.dart';
 
 const _padding = EdgeInsets.all(5);
@@ -64,18 +66,38 @@ class _LanguageToggleState extends State<LanguageToggle>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final toggle = GestureDetector(
       onTap: _handleSwitch,
-      child: AnimatedBuilder(
-        animation: _position,
-        builder: (context, _) => _Toggle(
-          activeColor: widget.activeColor,
-          inactiveColor: widget.inactiveColor,
-          trackColor: widget.trackColor,
-          thumbColor: widget.thumbColor,
-          position: _position.value,
+      child: AnimatedOpacity(
+        opacity: widget.loading ? 0.65 : 1,
+        duration: const Duration(milliseconds: 150),
+        child: AnimatedBuilder(
+          animation: _position,
+          builder: (context, _) => _Toggle(
+            activeColor: widget.activeColor,
+            inactiveColor: widget.inactiveColor,
+            trackColor: widget.trackColor,
+            thumbColor: widget.thumbColor,
+            position: _position.value,
+          ),
         ),
       ),
+    );
+    if (!widget.loading) return toggle;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        toggle,
+        if (UiMode.useV5)
+          const V5LoadingIndicator(size: 22)
+        else
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+          ),
+      ],
     );
   }
 }

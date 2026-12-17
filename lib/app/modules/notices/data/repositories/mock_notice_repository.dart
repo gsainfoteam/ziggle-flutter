@@ -146,6 +146,7 @@ class MockNoticeRepository implements NoticeRepository {
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   }) {
     return Future.value(_notices.firstWhere((element) => element.id == id));
   }

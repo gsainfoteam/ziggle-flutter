@@ -89,6 +89,7 @@ class _Repository extends Fake
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   }) async => notice;
   @override
   Future<List<TagEntity>> searchTags(String search) async => [

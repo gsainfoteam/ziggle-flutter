@@ -21,6 +21,7 @@ abstract class NoticeRepository {
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   });
 
   Future<NoticeListEntity> getBookmarks({int offset = 0});

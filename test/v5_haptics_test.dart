@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
@@ -67,6 +68,7 @@ class _Repo extends Fake
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   }) async => notice;
 
   @override
