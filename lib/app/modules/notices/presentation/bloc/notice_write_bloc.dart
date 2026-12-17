@@ -93,6 +93,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
             await _repository.modify(
               id: notice.id,
               content: state.draft.bodies[Language.ko]!,
+              deadline: notice.deadline ?? notice.currentDeadline,
             );
           }
           if (!notice.contents.containsKey(Language.en) &&

@@ -59,6 +59,8 @@ class _Repository extends Fake
   NoticeWriteDraftModel? saved;
   final requests = <String>[];
   DateTime? newDeadline;
+  DateTime? modifiedDeadline;
+  bool enforceServerDeadlinePresence = false;
   Object? translateError;
   NoticeModel notice = NoticeModel(
     id: 42,
@@ -140,6 +142,10 @@ class _Repository extends Fake
     required String content,
     DateTime? deadline,
   }) async {
+    modifiedDeadline = deadline;
+    if (enforceServerDeadlinePresence) {
+      notice = notice.copyWith(deadline: deadline, currentDeadline: deadline);
+    }
     requests.add('modify $id $content');
     return notice;
   }
@@ -150,6 +156,10 @@ class _Repository extends Fake
     required String content,
     DateTime? deadline,
   }) async {
+    if (enforceServerDeadlinePresence &&
+        (notice.currentDeadline != null) != (deadline != null)) {
+      throw StateError("Can't add or remove deadline");
+    }
     newDeadline = deadline;
     requests.add('additional $id $content');
     return notice;
@@ -638,4 +648,28 @@ void main() {
       'Перевод сейчас недоступен. Попробуйте позже.',
     );
   });
+
+  testWidgets(
+    'pre-publish body edit preserves existing deadline so follow-up additional notice does not 400',
+    (tester) async {
+      repo.enforceServerDeadlinePresence = true;
+      final originalDeadline = repo.notice.deadline!;
+      await open(tester, edit: true);
+      await tap(tester, '본문 수정');
+      await typeBody(tester, '수정 ');
+      await tap(tester, '완료');
+      await tap(tester, '추가 공지 작성');
+      await tester.enterText(find.byType(TextField), '연장 안내');
+      await tap(tester, '완료');
+      await tap(tester, '발행');
+
+      expect(repo.modifiedDeadline, originalDeadline);
+      expect(repo.newDeadline, originalDeadline);
+      expect(repo.requests, [
+        'modify 42 <p>수정 원문</p>',
+        'additional 42 연장 안내',
+      ]);
+      expect(find.text('Home'), findsOneWidget);
+    },
+  );
 }

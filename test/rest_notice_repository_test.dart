@@ -9,6 +9,7 @@ import 'package:ziggle/app/modules/notices/data/data_sources/remote/tag_api.dart
 import 'package:ziggle/app/modules/notices/data/data_sources/remote/ziggle_group_api.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/get_notice_query_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/modify_notice_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/data/repositories/rest_notice_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
@@ -17,6 +18,13 @@ import 'package:ziggle/gen/strings.g.dart';
 class _FakeNoticeApi extends Fake implements NoticeApi {
   final queries = <GetNoticeQueryModel>[];
   final completers = <Language, Completer<NoticeModel>>{};
+  ModifyNoticeModel? lastModify;
+
+  @override
+  Future<NoticeModel> modifyNotice(int id, ModifyNoticeModel model) async {
+    lastModify = model;
+    return _notice(id, Language.ko);
+  }
 
   @override
   Future<NoticeModel> getNotice(int id, GetNoticeQueryModel query) {
@@ -95,5 +103,24 @@ void main() {
       Language.ko: '<p>한국어 본문</p>',
       Language.en: '<p>English body</p>',
     });
+  });
+
+  test('ModifyNoticeModel omits deadline when null and preserves it when set', () async {
+    final withoutDeadline = const ModifyNoticeModel(body: '<p>수정</p>').toJson();
+    expect(withoutDeadline, {'body': '<p>수정</p>'});
+    expect(withoutDeadline.containsKey('deadline'), isFalse);
+
+    final due = DateTime(2030, 3, 1, 12, 34);
+    final withDeadline = ModifyNoticeModel(
+      body: '<p>수정</p>',
+      deadline: due,
+    ).toJson();
+    expect(withDeadline, {
+      'body': '<p>수정</p>',
+      'deadline': due.toIso8601String(),
+    });
+
+    await repo.modify(id: 42, content: '<p>수정</p>');
+    expect(api.lastModify!.toJson().containsKey('deadline'), isFalse);
   });
 }
