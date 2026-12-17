@@ -306,7 +306,12 @@ class _V5DetailContentState extends State<V5DetailContent> {
                             ? const ColoredBox(
                                 key: ValueKey('language-loading-skeleton'),
                                 color: Colors.white,
-                                child: V5DetailBodySkeleton(),
+                                child: ClipRect(
+                                  child: SingleChildScrollView(
+                                    physics: NeverScrollableScrollPhysics(),
+                                    child: V5DetailBodySkeleton(),
+                                  ),
+                                ),
                               )
                             : const SizedBox.shrink(),
                       ),
