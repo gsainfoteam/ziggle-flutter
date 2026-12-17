@@ -17,6 +17,13 @@ typedef V5FeedState = ({
   NoticeListState bookmarks,
 });
 
+typedef V5BookmarkChange = ({int id, bool bookmarked, Object? source});
+typedef V5ReactionChange = ({
+  int id,
+  List<NoticeReactionEntity> reactions,
+  Object? source,
+});
+
 /// The two tabs share card changes, but have independent pagination.
 class V5FeedCubit extends Cubit<V5FeedState> {
   V5FeedCubit(this._repository)
@@ -25,19 +32,39 @@ class V5FeedCubit extends Cubit<V5FeedState> {
         feed: const NoticeListState.initial(),
         bookmarks: const NoticeListState.initial(),
       )) {
-    _bookmarkSub = _bookmarkChanges.stream.listen(
-      (change) => _applyBookmark(change.id, change.bookmarked),
-    );
+    _bookmarkSub = _bookmarkChanges.stream.listen((change) {
+      if (change.source == this) return;
+      _applyBookmark(change.id, change.bookmarked);
+    });
+    _reactionSub = _reactionChanges.stream.listen((change) {
+      if (change.source == this) return;
+      _applyReactions(change.id, change.reactions);
+    });
   }
 
   static final _bookmarkChanges =
-      StreamController<({int id, bool bookmarked})>.broadcast();
+      StreamController<V5BookmarkChange>.broadcast();
+  static final _reactionChanges =
+      StreamController<V5ReactionChange>.broadcast();
 
-  static void notifyBookmark(int id, bool bookmarked) =>
-      _bookmarkChanges.add((id: id, bookmarked: bookmarked));
+  static Stream<V5BookmarkChange> get bookmarkChanges =>
+      _bookmarkChanges.stream;
+
+  static Stream<V5ReactionChange> get reactionChanges =>
+      _reactionChanges.stream;
+
+  static void notifyBookmark(int id, bool bookmarked, {Object? source}) =>
+      _bookmarkChanges.add((id: id, bookmarked: bookmarked, source: source));
+
+  static void notifyReactions(
+    int id,
+    List<NoticeReactionEntity> reactions, {
+    Object? source,
+  }) => _reactionChanges.add((id: id, reactions: reactions, source: source));
 
   final NoticeRepository _repository;
-  late final StreamSubscription<({int id, bool bookmarked})> _bookmarkSub;
+  late final StreamSubscription<V5BookmarkChange> _bookmarkSub;
+  late final StreamSubscription<V5ReactionChange> _reactionSub;
   final _requests = <V5List, _PageRequest>{};
   final _savingBookmarks = <int>{};
   final _savingLikes = <int>{};
@@ -45,6 +72,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
   @override
   Future<void> close() async {
     await _bookmarkSub.cancel();
+    await _reactionSub.cancel();
     return super.close();
   }
 
@@ -122,6 +150,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
       await _repository.setBookmark(notice.id, saved);
       if (isClosed) return;
       await _applyBookmark(notice.id, saved);
+      notifyBookmark(notice.id, saved, source: this);
     } finally {
       _savingBookmarks.remove(notice.id);
     }
@@ -144,22 +173,35 @@ class V5FeedCubit extends Cubit<V5FeedState> {
   Future<void> toggleLike(NoticeEntity notice) async {
     const fire = NoticeReaction.like;
     if (!_savingLikes.add(notice.id)) return;
+    final optimistic = notice.reacted(fire)
+        ? notice.removeReaction(fire)
+        : notice.addReaction(fire);
+    _applyReactions(notice.id, optimistic.reactions);
+    notifyReactions(notice.id, optimistic.reactions, source: this);
     try {
       final result = notice.reacted(fire)
           ? await _repository.removeReaction(notice.id, fire.emoji)
           : await _repository.addReaction(notice.id, fire.emoji);
       if (!isClosed) {
-        for (final tab in V5List.values) {
-          _requests[tab]?.reactions[notice.id] = result.reactions;
-          _update(
-            tab,
-            notice.id,
-            (n) => n.copyWith(reactions: result.reactions),
-          );
-        }
+        _applyReactions(notice.id, result.reactions);
       }
+      notifyReactions(notice.id, result.reactions, source: this);
+    } catch (_) {
+      if (!isClosed) {
+        _applyReactions(notice.id, notice.reactions);
+      }
+      notifyReactions(notice.id, notice.reactions, source: this);
+      rethrow;
     } finally {
       _savingLikes.remove(notice.id);
+    }
+  }
+
+  void _applyReactions(int id, List<NoticeReactionEntity> reactions) {
+    if (isClosed) return;
+    for (final tab in V5List.values) {
+      _requests[tab]?.reactions[id] = reactions;
+      _update(tab, id, (n) => n.copyWith(reactions: reactions));
     }
   }
 

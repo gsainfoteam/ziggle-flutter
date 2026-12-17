@@ -71,6 +71,7 @@ class _Notices extends Fake
   late NoticeEntity notice;
   final calls = <String>[];
   bool failBookmark = false;
+  bool failReaction = false;
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -122,6 +123,7 @@ class _Notices extends Fake
   @override
   Future<NoticeEntity> addReaction(int id, String emoji) async {
     calls.add('add $emoji');
+    if (failReaction) throw StateError('offline');
     return notice = notice.addReaction(
       NoticeReaction.values.singleWhere((r) => r.emoji == emoji),
     );
@@ -130,6 +132,7 @@ class _Notices extends Fake
   @override
   Future<NoticeEntity> removeReaction(int id, String emoji) async {
     calls.add('remove $emoji');
+    if (failReaction) throw StateError('offline');
     return notice = notice.removeReaction(
       NoticeReaction.values.singleWhere((r) => r.emoji == emoji),
     );
@@ -507,4 +510,71 @@ void main() {
     );
     expect(find.text('Home'), findsOneWidget);
   });
+
+  testWidgets(
+    'detail fire and emoji reactions sync globally with feed and bookmarks (and reverse)',
+    (tester) async {
+      notice = notice.copyWith(isBookmarked: true);
+      repo.notice = notice;
+      final feedCubit = V5FeedCubit(repo);
+      addTearDown(feedCubit.close);
+      await feedCubit.load(V5List.feed);
+      await feedCubit.load(V5List.bookmarks);
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+
+      await open(tester);
+      final fireButton = find.bySemanticsIdentifier(
+        'notice.detail.reaction.like',
+      );
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isFalse);
+
+      // Detail -> Feed & Bookmarks: add fire reaction.
+      await tap(tester, fireButton);
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isTrue);
+      expect(feedCubit.state.feed.notices.single.likes, 1);
+      expect(
+        feedCubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+      expect(feedCubit.state.bookmarks.notices.single.likes, 1);
+      expect(
+        feedCubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+
+      // Detail -> Feed & Bookmarks: add another emoji reaction.
+      final cryButton = find.bySemanticsIdentifier(
+        'notice.detail.reaction.crying',
+      );
+      await tap(tester, cryButton);
+      expect(
+        feedCubit.state.feed.notices.single.reactionsBy(NoticeReaction.crying),
+        1,
+      );
+      expect(
+        feedCubit.state.bookmarks.notices.single.reactionsBy(
+          NoticeReaction.crying,
+        ),
+        1,
+      );
+
+      // Feed -> Detail: toggling fire on feed updates the open detail screen too.
+      await feedCubit.toggleLike(feedCubit.state.feed.notices.single);
+      await tester.pumpAndSettle();
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+      expect(tester.widget<Semantics>(fireButton).properties.selected, isFalse);
+
+      // Failed reaction rolls back optimistic update on feed and bookmarks.
+      repo.failReaction = true;
+      await tap(tester, fireButton);
+      expect(feedCubit.state.feed.notices.single.likes, 0);
+      expect(
+        feedCubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isFalse,
+      );
+      expect(feedCubit.state.bookmarks.notices.single.likes, 0);
+    },
+  );
 }
