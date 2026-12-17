@@ -11,6 +11,7 @@ import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart
 import 'package:ziggle/app/modules/auth/presentation/pages/login_page.dart';
 import 'package:ziggle/app/modules/auth/presentation/v5/v5_login_page.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
@@ -262,4 +263,68 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets(
+    'V5LoginPage keeps ergonomic bottom margin across safe areas and uniform gray600 tagline',
+    (tester) async {
+      Future<void> pumpWithInsets({
+        required Size size,
+        required double bottomInset,
+      }) async {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: BlocProvider<AuthBloc>.value(
+              value: authBloc,
+              child: MaterialApp(
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    padding: EdgeInsets.only(top: 59, bottom: bottomInset),
+                  ),
+                  child: child!,
+                ),
+                home: const V5LoginPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // Home-indicator iPhone (iPhone 16: 393x852, bottom safe area 34pt).
+      await pumpWithInsets(size: const Size(393, 852), bottomInset: 34);
+      var buttonRect = tester.getRect(find.byType(V5Button));
+      expect(852 - buttonRect.bottom, 62.0); // 34 safe area + 28 margin (>= 56)
+
+      // Video overlaps behind the top of the bottom white panel for seamless fade.
+      final videoRect = tester.getRect(find.byType(ClipRect).first);
+      final taglineFinder = find.text('지스트의 모든 공지를 한눈에', findRichText: true);
+      expect(taglineFinder, findsOneWidget);
+      final taglineRect = tester.getRect(taglineFinder);
+      expect(videoRect.bottom, greaterThan(taglineRect.top - 50));
+
+      // Tagline uses uniform V5.gray600 with no orange500 accent span.
+      final taglineWidget = tester.widget<RichText>(taglineFinder);
+      expect(taglineWidget.text.style?.color, V5.gray600);
+      taglineWidget.text.visitChildren((span) {
+        expect(span.style?.color, isNot(V5.orange500));
+        return true;
+      });
+
+      // Home-button iPhone (iPhone SE: 375x667, bottom safe area 0pt).
+      await pumpWithInsets(size: const Size(375, 667), bottomInset: 0);
+      buttonRect = tester.getRect(find.byType(V5Button));
+      expect(667 - buttonRect.bottom, 32.0);
+
+      // Android 3-button nav bar (393x852, bottom safe area 48pt).
+      await pumpWithInsets(size: const Size(393, 852), bottomInset: 48);
+      buttonRect = tester.getRect(find.byType(V5Button));
+      expect(852 - buttonRect.bottom, 76.0); // 48 nav bar + 28 margin
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    },
+  );
 }
