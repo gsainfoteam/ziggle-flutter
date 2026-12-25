@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
@@ -11,12 +13,14 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_content_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_document_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
@@ -124,11 +128,13 @@ class V5DetailContent extends StatefulWidget {
     this.isAuthor = false,
     this.preview = false,
     this.deadline,
+    @visibleForTesting this.onLaunchUrl,
   });
   final NoticeEntity notice;
   final bool isAuthor;
   final bool preview;
   final DateTime? deadline;
+  final Future<bool> Function(String url)? onLaunchUrl;
   @override
   State<V5DetailContent> createState() => _V5DetailContentState();
 }
@@ -403,6 +409,20 @@ class _V5DetailContentState extends State<V5DetailContent> {
                 ],
               ),
             ),
+            if ((notice.crawledUrl?.trim().isNotEmpty ?? false) ||
+                notice.documents.isNotEmpty)
+              _section(
+                IgnorePointer(
+                  ignoring: widget.preview,
+                  child: _V5DetailAttachments(
+                    crawledUrl: notice.crawledUrl?.trim().isNotEmpty == true
+                        ? notice.crawledUrl!.trim()
+                        : null,
+                    documents: notice.documents,
+                    onLaunchUrl: widget.onLaunchUrl,
+                  ),
+                ),
+              ),
             _section(
               IgnorePointer(
                 ignoring: widget.preview,
@@ -533,6 +553,175 @@ class _Photo extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _V5DetailAttachments extends StatelessWidget {
+  const _V5DetailAttachments({
+    required this.crawledUrl,
+    required this.documents,
+    this.onLaunchUrl,
+  });
+
+  final String? crawledUrl;
+  final List<NoticeDocumentEntity> documents;
+  final Future<bool> Function(String url)? onLaunchUrl;
+
+  Future<void> _openUrl(String url) async {
+    V5Haptics.selection();
+    final launch =
+        onLaunchUrl ??
+        (target) => launchUrlString(target, mode: LaunchMode.externalApplication);
+    try {
+      await launch(url);
+    } catch (_) {
+      // Ignore malformed URLs or platform launch failures.
+    }
+  }
+
+  Future<void> _openDocument(
+    BuildContext context,
+    NoticeDocumentEntity doc,
+  ) async {
+    if (doc.isImage) {
+      V5Haptics.selection();
+      await NoticeImageViewer.show(
+        context,
+        images: [CachedNetworkImageProvider(doc.url)],
+      );
+      return;
+    }
+    await _openUrl(doc.url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.t.notice.detail;
+    final viewOriginal = context.t.v5.viewOriginal;
+    return Container(
+      decoration: BoxDecoration(
+        color: V5.gray50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: V5.gray200),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (crawledUrl case final url?)
+            Semantics(
+              identifier: 'notice.detail.crawledUrl',
+              button: true,
+              label: '$viewOriginal, ${labels.crawledUrl}',
+              excludeSemantics: true,
+              child: ZigglePressable(
+                onPressed: () => _openUrl(url),
+                behavior: HitTestBehavior.opaque,
+                haptic: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Assets.icons.v5.link.svg(
+                          width: 16,
+                          height: 16,
+                          colorFilter: const ColorFilter.mode(
+                            V5.gray600,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          viewOriginal,
+                          style: V5.label14.copyWith(
+                            color: V5.gray900,
+                            decoration: TextDecoration.underline,
+                          ),
+                          softWrap: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (crawledUrl != null && documents.isNotEmpty)
+            const Divider(height: 1, thickness: 1, color: V5.gray200),
+          if (documents.isNotEmpty) ...[
+            Row(
+              spacing: 6,
+              children: [
+                Assets.icons.paperclip.svg(
+                  width: 14,
+                  height: 14,
+                  colorFilter: const ColorFilter.mode(
+                    V5.gray500,
+                    BlendMode.srcIn,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    labels.documents,
+                    style: V5.caption13.copyWith(color: V5.gray500),
+                    softWrap: true,
+                  ),
+                ),
+              ],
+            ),
+            for (final doc in documents)
+              Semantics(
+                button: true,
+                label: '${labels.documents}: ${doc.name}',
+                excludeSemantics: true,
+                child: ZigglePressable(
+                  onPressed: () => _openDocument(context, doc),
+                  behavior: HitTestBehavior.opaque,
+                  haptic: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: (doc.isImage
+                                  ? Assets.icons.v5.sharedPhoto
+                                  : Assets.icons.paperclip)
+                              .svg(
+                                width: 15,
+                                height: 15,
+                                colorFilter: const ColorFilter.mode(
+                                  V5.gray600,
+                                  BlendMode.srcIn,
+                                ),
+                              ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            doc.name,
+                            style: V5.label14.copyWith(
+                              color: V5.gray900,
+                              decoration: TextDecoration.underline,
+                            ),
+                            softWrap: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

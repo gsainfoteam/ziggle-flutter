@@ -18,6 +18,7 @@ import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_content_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_document_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
@@ -31,10 +32,12 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/pages/detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_actions.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/language_toggle.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
+import 'package:ziggle/app/modules/notices/presentation/widgets/notice_image_viewer.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
@@ -640,6 +643,201 @@ void main() {
         findsNothing,
       );
       expect(find.text('English title'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'V5DetailContent hides attachments when crawledUrl and documents are absent, and opens original link, file docs, and image docs appropriately',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final launched = <String>[];
+      Future<void> pumpDetail(
+        NoticeModel item, {
+        double textScale = 1.0,
+        Size size = const Size(393, 852),
+      }) async {
+        await tester.binding.setSurfaceSize(size);
+        repo.notice = item;
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<UserBloc>(create: (_) => _User('reader')),
+                BlocProvider(
+                  create: (_) => NoticeBloc(repo, sl(), initial: item),
+                ),
+                BlocProvider(create: (_) => ShareCubit(repo)),
+                BlocProvider(create: (_) => CopyLinkCubit(repo)),
+              ],
+              child: MaterialApp(
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
+                home: RouteEntrance(
+                  animation: const AlwaysStoppedAnimation(0.0),
+                  child: V5DetailContent(
+                    notice: item,
+                    onLaunchUrl: (url) async {
+                      launched.add(url);
+                      return true;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      // 1) Without crawledUrl and documents: attachments block is hidden.
+      await pumpDetail(notice);
+      expect(find.text('원문 보기'), findsNothing);
+      expect(find.bySemanticsIdentifier('notice.detail.crawledUrl'), findsNothing);
+
+      // 2) With crawledUrl + non-image PDF + image PNG: renders below body & above actions.
+      final withAttachments = notice.copyWith(
+        crawledUrl: 'https://www.gist.ac.kr/kr/html/sub05/050209.html',
+        documents: const [
+          NoticeDocumentModel(
+            url: 'https://files.example.com/guide.pdf',
+            name: '모집안내서_최종본.pdf',
+          ),
+          NoticeDocumentModel(
+            url: 'https://files.example.com/poster.png',
+            name: '행사포스터.png',
+          ),
+        ],
+      );
+      await pumpDetail(withAttachments);
+
+      final semantics = tester.ensureSemantics();
+      try {
+        expect(find.text('원문 보기'), findsOneWidget);
+        expect(find.text('모집안내서_최종본.pdf'), findsOneWidget);
+        expect(find.text('행사포스터.png'), findsOneWidget);
+
+        // Placement: below NoticeBody and above V5DetailActions.
+        expect(
+          tester.getTopLeft(find.text('원문 보기')).dy,
+          greaterThanOrEqualTo(tester.getTopLeft(find.byType(NoticeBody)).dy),
+        );
+        expect(
+          tester.getBottomLeft(find.text('행사포스터.png')).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.byType(V5DetailActions)).dy),
+        );
+
+        // Localized Semantics labels exist on original link and document rows.
+        expect(
+          tester.getSemantics(find.text('원문 보기')).label,
+          contains('원문 보기'),
+        );
+        expect(
+          tester.getSemantics(find.text('모집안내서_최종본.pdf')).label,
+          contains('모집안내서_최종본.pdf'),
+        );
+      } finally {
+        semantics.dispose();
+      }
+
+      // Tapping original link and PDF launches URL externally.
+      await tester.tap(find.text('원문 보기'));
+      await tester.pump();
+      await tester.tap(find.text('모집안내서_최종본.pdf'));
+      await tester.pump();
+      expect(launched, [
+        'https://www.gist.ac.kr/kr/html/sub05/050209.html',
+        'https://files.example.com/guide.pdf',
+      ]);
+
+      // Tapping image document opens NoticeImageViewer instead of launching URL.
+      await tester.tap(find.text('행사포스터.png'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(NoticeImageViewer), findsOneWidget);
+      expect(launched, hasLength(2));
+
+      // 3) Large font (2.0x) on narrow 320px screen wraps cleanly with zero overflow.
+      await pumpDetail(
+        withAttachments,
+        textScale: 2.0,
+        size: const Size(320, 568),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'detail reaction buttons and LanguageToggle expose localized Semantics labels and state',
+    (tester) async {
+      notice = notice.copyWith(langs: [Language.ko, Language.en]);
+      await open(tester);
+      final semantics = tester.ensureSemantics();
+      try {
+        final fireNode = tester.getSemantics(
+          find.bySemanticsIdentifier('notice.detail.reaction.like'),
+        );
+        expect(fireNode.label, contains('불 반응'));
+        expect(fireNode.label, contains('0'));
+
+        final cryingNode = tester.getSemantics(
+          find.bySemanticsIdentifier('notice.detail.reaction.crying'),
+        );
+        expect(cryingNode.label, contains('우는 반응'));
+
+        final langNode = tester.getSemantics(find.byType(LanguageToggle));
+        expect(langNode.label, contains('언어'));
+        expect(langNode.value, contains('한국어'));
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'V5DetailActions report and block row wraps without overflow at 320px with 2.0x English text scale',
+    (tester) async {
+      await LocaleSettings.setLocale(AppLocale.en);
+      addTearDown(() => LocaleSettings.setLocale(AppLocale.ko));
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      repo.notice = notice;
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider(create: (_) => NoticeBloc(repo, sl(), initial: notice)),
+              BlocProvider(create: (_) => ShareCubit(repo)),
+              BlocProvider(create: (_) => CopyLinkCubit(repo)),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: V5DetailActions(notice: notice),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Report'), findsOneWidget);
+      expect(find.textContaining('Block'), findsOneWidget);
     },
   );
 }
