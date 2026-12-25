@@ -86,6 +86,8 @@ class _Repository extends Fake
   DateTime? newDeadline;
   DateTime? modifiedDeadline;
   bool enforceServerDeadlinePresence = false;
+  bool failWriteForeignOnce = false;
+  bool failSaveDraft = false;
   Object? translateError;
   NoticeModel notice = NoticeModel(
     id: 42,
@@ -105,6 +107,7 @@ class _Repository extends Fake
   Future<NoticeWriteDraftEntity?> getDraft() async => saved?.toEntity();
   @override
   Future<void> saveDraft(NoticeWriteDraftEntity draft) async {
+    if (failSaveDraft) throw StateError('disk full');
     saved = NoticeWriteDraftModel.fromEntity(draft);
   }
 
@@ -158,6 +161,10 @@ class _Repository extends Fake
     DateTime? deadline,
   }) async {
     requests.add('${lang.name} $id $title $content');
+    if (failWriteForeignOnce) {
+      failWriteForeignOnce = false;
+      throw StateError('foreign failed');
+    }
     return notice;
   }
 
@@ -935,4 +942,64 @@ void main() {
       await tester.binding.setSurfaceSize(null);
     },
   );
+
+  test(
+    'retrying publish after English writeForeign failure reuses created Korean notice without duplicate creation',
+    () async {
+      final bloc = NoticeWriteBloc(repo, repo);
+      addTearDown(bloc.close);
+      bloc.add(
+        NoticeWriteEvent.replaceDraft(
+          NoticeWriteDraftEntity(
+            titles: const {Language.ko: '한국어 제목', Language.en: 'English title'},
+            bodies: const {
+              Language.ko: '<p>한국어 본문</p>',
+              Language.en: '<p>English body</p>',
+            },
+            type: NoticeType.recruit,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      repo.failWriteForeignOnce = true;
+      bloc.add(const NoticeWriteEvent.publish());
+      await pumpEventQueue();
+      expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
+      expect(repo.requests, [
+        'write recruit [] 한국어 제목 <p>한국어 본문</p>',
+        'en 42 English title <p>English body</p>',
+      ]);
+
+      // Retry -> must NOT call write() a second time; only retries writeForeign().
+      bloc.add(const NoticeWriteEvent.publish());
+      await pumpEventQueue();
+      expect(bloc.state.mapOrNull(done: (_) => true), isTrue);
+      expect(repo.requests, [
+        'write recruit [] 한국어 제목 <p>한국어 본문</p>',
+        'en 42 English title <p>English body</p>',
+        'en 42 English title <p>English body</p>',
+      ]);
+    },
+  );
+
+  test('failed draft save emits error instead of saved', () async {
+    final bloc = NoticeWriteBloc(repo, repo);
+    addTearDown(bloc.close);
+    bloc.add(
+      NoticeWriteEvent.replaceDraft(
+        NoticeWriteDraftEntity(
+          titles: const {Language.ko: '임시 제목'},
+          bodies: const {Language.ko: '<p>임시 본문</p>'},
+        ),
+      ),
+    );
+    await pumpEventQueue();
+
+    repo.failSaveDraft = true;
+    bloc.add(const NoticeWriteEvent.save());
+    await pumpEventQueue();
+    expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
+    expect(bloc.state.mapOrNull(saved: (_) => true), isNull);
+  });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/confirm.dart';
+import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
@@ -107,7 +108,22 @@ class _PopScope extends StatelessWidget {
                   final bloc = context.read<NoticeWriteBloc>();
                   final waiter = bloc.stream.firstWhere((v) => v.hasResult);
                   bloc.add(const NoticeWriteEvent.save());
-                  await waiter;
+                  final result = await waiter;
+                  if (!context.mounted) return;
+                  final failed =
+                      result.mapOrNull(
+                        error: (value) {
+                          context.showToast(
+                            UiMode.useV5
+                                ? context.t.v5.saveFailed
+                                : value.error,
+                            statusCode: value.statusCode,
+                          );
+                          return true;
+                        },
+                      ) ??
+                      false;
+                  if (failed) return;
                 } else {
                   AnalyticsRepository.click(
                       AnalyticsEvent.writeWithoutSaveDraft());

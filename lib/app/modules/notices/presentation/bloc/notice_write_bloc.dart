@@ -19,10 +19,13 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final NoticeRepository _repository;
   final DraftSaveRepository _draftSaveRepository;
   _EditProgress? _editProgress;
+  NoticeEntity? _createdNotice;
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
     on<_Init>((event, emit) async {
+      _editProgress = null;
+      _createdNotice = null;
       try {
         final draft = await _draftSaveRepository.getDraft();
         emit(_Draft(draft ?? NoticeWriteDraftEntity()));
@@ -93,36 +96,44 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           final notice = await _publishEdit(event.prevNotice!, draft);
           emit(_Done(draft, notice));
         } else {
-          final notice = await _repository.write(
-            title: state.draft.titles[Language.ko]!,
-            content: state.draft.bodies[Language.ko]!,
-            type: state.draft.type!,
-            tags: state.draft.tags,
-            images: state.draft.images,
-            deadline: state.draft.deadline,
-            group: state.draft.group,
-          );
-          if (state.draft.bodies.containsKey(Language.en)) {
+          final notice =
+              _createdNotice ??
+              (_createdNotice = await _repository.write(
+                title: draft.titles[Language.ko]!,
+                content: draft.bodies[Language.ko]!,
+                type: draft.type!,
+                tags: draft.tags,
+                images: draft.images,
+                deadline: draft.deadline,
+                group: draft.group,
+              ));
+          if (draft.bodies.containsKey(Language.en)) {
             await _repository.writeForeign(
               id: notice.id,
-              title: state.draft.titles[Language.en],
-              content: state.draft.bodies[Language.en]!,
+              title: draft.titles[Language.en],
+              content: draft.bodies[Language.en]!,
               contentId: 1,
               lang: Language.en,
-              deadline: state.draft.deadline,
+              deadline: draft.deadline,
             );
           }
+          _createdNotice = null;
           await _draftSaveRepository.deleteDraft().catchError((_) {});
-          emit(_Done(state.draft, notice));
+          emit(_Done(draft, notice));
         }
       } catch (e) {
-        emit(_Error(state.draft, e.toString(), statusCode: e.statusCode));
+        emit(_Error(draft, e.toString(), statusCode: e.statusCode));
       }
     });
     on<_Save>((event, emit) async {
-      emit(_Loading(state.draft));
-      await _draftSaveRepository.saveDraft(state.draft).catchError((_) {});
-      emit(_Saved(state.draft));
+      final draft = state.draft;
+      emit(_Loading(draft));
+      try {
+        await _draftSaveRepository.saveDraft(draft);
+        emit(_Saved(draft));
+      } catch (e) {
+        emit(_Error(draft, e.toString(), statusCode: e.statusCode));
+      }
     });
   }
 

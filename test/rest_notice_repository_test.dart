@@ -123,4 +123,32 @@ void main() {
     await repo.modify(id: 42, content: '<p>수정</p>');
     expect(api.lastModify!.toJson().containsKey('deadline'), isFalse);
   });
+
+  test('getNotice with getAllLanguages rethrows when a language in primary.langs fails', () async {
+    final ko = Completer<NoticeModel>()
+      ..complete(_FakeNoticeApi._notice(42, Language.ko));
+    final en = Completer<NoticeModel>()
+      ..completeError(StateError('en fetch failed'));
+    api.completers[Language.ko] = ko;
+    api.completers[Language.en] = en;
+
+    await expectLater(
+      repo.getNotice(42, getAllLanguages: true),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('getNotice with getAllLanguages ignores error for absent language not in primary.langs', () async {
+    final koOnly = _FakeNoticeApi._notice(
+      42,
+      Language.ko,
+    ).copyWith(langs: const [Language.ko]);
+    api.completers[Language.ko] = Completer<NoticeModel>()..complete(koOnly);
+    api.completers[Language.en] = Completer<NoticeModel>()
+      ..completeError(StateError('not found'));
+
+    final result = await repo.getNotice(42, getAllLanguages: true);
+    expect(result.langs, [Language.ko]);
+    expect(result.titles, {Language.ko: '한국어 제목'});
+  });
 }

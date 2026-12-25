@@ -108,6 +108,7 @@ class RestNoticeRepository implements NoticeRepository {
         GetNoticeQueryModel(lang: current, isViewed: isViewed),
       );
     }
+    final errors = <Language, (Object, StackTrace)>{};
     final results = await Future.wait(
       Language.values.map((language) async {
         try {
@@ -119,8 +120,9 @@ class RestNoticeRepository implements NoticeRepository {
             ),
           );
           return MapEntry<Language, NoticeModel?>(language, item);
-        } catch (_) {
+        } catch (error, stackTrace) {
           if (language == current) rethrow;
+          errors[language] = (error, stackTrace);
           return MapEntry<Language, NoticeModel?>(language, null);
         }
       }),
@@ -131,6 +133,11 @@ class RestNoticeRepository implements NoticeRepository {
     };
     final primary = byLang[current]!;
     final langs = primary.langs;
+    for (final language in langs) {
+      if (errors[language] case (final error, final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
     final additional = <({int id, Language lang}), NoticeContentModel>{};
     for (final language in langs) {
       for (final item in byLang[language]?.additionalContents ?? const <NoticeContentModel>[]) {
