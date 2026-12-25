@@ -18,6 +18,7 @@ part 'notice_write_bloc.freezed.dart';
 class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final NoticeRepository _repository;
   final DraftSaveRepository _draftSaveRepository;
+  _EditProgress? _editProgress;
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
@@ -83,47 +84,14 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       ),
     );
     on<_Publish>((event, emit) async {
+      if (state.isLoading) return;
+      final draft = state.draft;
       try {
-        emit(_Loading(state.draft));
+        emit(_Loading(draft));
 
         if (event.prevNotice != null) {
-          final notice = event.prevNotice!;
-          if (!notice.isPublished &&
-              state.draft.bodies.containsKey(Language.ko)) {
-            await _repository.modify(
-              id: notice.id,
-              content: state.draft.bodies[Language.ko]!,
-              deadline: notice.deadline ?? notice.currentDeadline,
-            );
-          }
-          if (!notice.contents.containsKey(Language.en) &&
-              state.draft.bodies.containsKey(Language.en)) {
-            await _repository.writeForeign(
-              id: notice.id,
-              deadline: notice.deadline,
-              title: state.draft.titles[Language.en]!,
-              content: state.draft.bodies[Language.en]!,
-              contentId: 1,
-              lang: Language.en,
-            );
-          }
-          if (state.draft.additionalContent.isNotEmpty) {
-            final added = await _repository.addAdditionalContent(
-              id: notice.id,
-              content: state.draft.additionalContent[Language.ko]!,
-              deadline: state.draft.deadline ?? notice.currentDeadline,
-            );
-            if (state.draft.additionalContent.containsKey(Language.en)) {
-              await _repository.writeForeign(
-                id: notice.id,
-                contentId: added.lastContentId,
-                content: state.draft.additionalContent[Language.en]!,
-                deadline: state.draft.deadline ?? notice.currentDeadline,
-                lang: Language.en,
-              );
-            }
-          }
-          emit(_Done(state.draft, await _repository.getNotice(notice.id)));
+          final notice = await _publishEdit(event.prevNotice!, draft);
+          emit(_Done(draft, notice));
         } else {
           final notice = await _repository.write(
             title: state.draft.titles[Language.ko]!,
@@ -157,6 +125,95 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       emit(_Saved(state.draft));
     });
   }
+
+  Future<NoticeEntity> _publishEdit(
+    NoticeEntity previous,
+    NoticeWriteDraftEntity draft,
+  ) async {
+    final id = previous.id;
+    final retry = _editProgress?.noticeId == id;
+    final progress = retry
+        ? _editProgress!
+        : (_editProgress = _EditProgress(id));
+    // Refresh inside the write flow so a failed refresh leaves the draft retryable.
+    final notice = retry
+        ? await _repository.getNotice(id, getAllLanguages: true)
+        : previous;
+
+    final korean = draft.bodies[Language.ko];
+    if (!notice.isPublished && korean != null && korean != progress.korean) {
+      await _repository.modify(
+        id: id,
+        content: korean,
+        deadline: notice.deadline ?? notice.currentDeadline,
+      );
+      progress.korean = korean;
+    }
+
+    final english = draft.bodies[Language.en];
+    if (english != null &&
+        !progress.englishAdded &&
+        !notice.langs.contains(Language.en) &&
+        !notice.contents.containsKey(Language.en)) {
+      await _repository.writeForeign(
+        id: id,
+        deadline: notice.deadline,
+        title: draft.titles[Language.en]!,
+        content: english,
+        contentId: 1,
+        lang: Language.en,
+      );
+      progress.englishAdded = true;
+    }
+
+    if (draft.additionalContent[Language.ko] case final additional?) {
+      final change = (content: additional, deadline: draft.deadline);
+      var saved = progress.additional;
+      if (saved == null || saved.change != change) {
+        final deadline = draft.deadline ?? notice.currentDeadline;
+        final added = await _repository.addAdditionalContent(
+          id: id,
+          content: additional,
+          deadline: deadline,
+        );
+        saved = (change: change, id: added.lastContentId, deadline: deadline);
+        progress.additional = saved;
+        progress.additionalEnglishAdded = false;
+      }
+
+      final contentId = saved.id;
+      final english = draft.additionalContent[Language.en];
+      if (english != null &&
+          !progress.additionalEnglishAdded &&
+          !notice.additionalContents.any(
+            (entry) => entry.id == contentId && entry.lang == Language.en,
+          )) {
+        await _repository.writeForeign(
+          id: id,
+          contentId: contentId,
+          content: english,
+          deadline: saved.deadline,
+          lang: Language.en,
+        );
+        progress.additionalEnglishAdded = true;
+      }
+    }
+
+    final noticeAfterEdit = await _repository.getNotice(id);
+    _editProgress = null;
+    return noticeAfterEdit;
+  }
+}
+
+class _EditProgress {
+  _EditProgress(this.noticeId);
+
+  final int noticeId;
+  String? korean;
+  bool englishAdded = false;
+  ({({String content, DateTime? deadline}) change, int id, DateTime? deadline})?
+  additional;
+  bool additionalEnglishAdded = false;
 }
 
 @freezed

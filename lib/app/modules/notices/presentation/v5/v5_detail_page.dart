@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
@@ -15,6 +16,7 @@ import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_content_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
@@ -137,16 +139,52 @@ class _V5DetailContentState extends State<V5DetailContent> {
   late final V5PromoService? _promoService = widget.preview
       ? null
       : V5PromoBanner.nextService();
-  bool _loading = false;
   final _localized = <Language, NoticeEntity>{};
   Language? _selected;
+  ({Language language, Object token})? _pending;
+
+  bool get _loading => _pending != null;
+
+  @override
+  void didUpdateWidget(V5DetailContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.notice;
+    final notice = widget.notice;
+    if (previous.id == notice.id &&
+        mapEquals(previous.titles, notice.titles) &&
+        mapEquals(previous.contents, notice.contents) &&
+        listEquals(previous.langs, notice.langs) &&
+        previous.deadline == notice.deadline &&
+        listEquals(
+          previous.additionalContents.map(_additionalContent).toList(),
+          notice.additionalContents.map(_additionalContent).toList(),
+        )) {
+      return;
+    }
+
+    final language = _pending?.language ?? _selected;
+    _localized.clear();
+    _pending = null;
+    if (previous.id == notice.id &&
+        language != null &&
+        notice.langs.contains(language)) {
+      _selectLanguage(language);
+    } else {
+      _selected = null;
+    }
+  }
+
+  static (int, Language, String, DateTime?, DateTime) _additionalContent(
+    NoticeContentEntity entry,
+  ) => (entry.id, entry.lang, entry.content, entry.deadline, entry.createdAt);
 
   void resetLanguage() {
     // Edits can change both the original and its translation.
-    if (_localized.isNotEmpty || _selected != null) {
+    if (_localized.isNotEmpty || _selected != null || _loading) {
       setState(() {
         _localized.clear();
         _selected = null;
+        _pending = null;
       });
     }
   }
@@ -157,27 +195,44 @@ class _V5DetailContentState extends State<V5DetailContent> {
     super.dispose();
   }
 
-  Future<void> _switchLanguage(NoticeEntity notice, bool english) async {
+  void _switchLanguage(bool english) {
     if (_loading) return;
     V5Haptics.selection();
-    final next = english ? Language.en : Language.ko;
-    if (!_localized.containsKey(next) && !notice.contents.containsKey(next)) {
-      setState(() => _loading = true);
-      try {
-        _localized[next] = await sl<NoticeRepository>().getNotice(
-          notice.id,
-          lang: next,
-        );
-      } catch (error) {
-        if (mounted) {
-          context.showToast(error.toString(), statusCode: error.statusCode);
-        }
-        return;
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
+    setState(() => _selectLanguage(english ? Language.en : Language.ko));
+  }
+
+  void _selectLanguage(Language language) {
+    final notice = widget.notice;
+    if (notice.contents.containsKey(language) ||
+        _localized.containsKey(language)) {
+      _selected = language;
+    } else {
+      final request = (language: language, token: Object());
+      _pending = request;
+      unawaited(_loadLanguage(notice.id, request));
     }
-    if (mounted) setState(() => _selected = next);
+  }
+
+  Future<void> _loadLanguage(
+    int id,
+    ({Language language, Object token}) request,
+  ) async {
+    try {
+      final notice = await sl<NoticeRepository>().getNotice(
+        id,
+        lang: request.language,
+      );
+      if (!mounted || _pending != request) return;
+      setState(() {
+        _localized[request.language] = notice;
+        _selected = request.language;
+        _pending = null;
+      });
+    } catch (error) {
+      if (!mounted || _pending != request) return;
+      setState(() => _pending = null);
+      context.showToast(error.toString(), statusCode: error.statusCode);
+    }
   }
 
   @override
@@ -292,7 +347,7 @@ class _V5DetailContentState extends State<V5DetailContent> {
                     activeColor: V5.gray900,
                     inactiveColor: V5.gray500,
                     trackColor: V5.gray100,
-                    onToggle: (english) => _switchLanguage(notice, english),
+                    onToggle: _switchLanguage,
                   ),
                 ),
               ),

@@ -93,68 +93,12 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
-    on<_AddReaction>((event, emit) async {
-      final current = state.entity;
-      if (current == null) return;
-      final optimistic = current.addReaction(event.reaction);
-      _reactionsOverride = optimistic.reactions;
-      emit(_Loaded(optimistic));
-      V5FeedCubit.notifyReactions(
-        optimistic.id,
-        optimistic.reactions,
-        source: this,
-      );
-      try {
-        await _repository.addReaction(current.id, event.reaction.emoji);
-        final refreshed = await _repository.getNotice(current.id);
-        _reactionsOverride = refreshed.reactions;
-        V5FeedCubit.notifyReactions(
-          refreshed.id,
-          refreshed.reactions,
-          source: this,
-        );
-        emit(_Loaded(_applyOverrides(refreshed)));
-      } catch (e) {
-        _reactionsOverride = current.reactions;
-        V5FeedCubit.notifyReactions(
-          current.id,
-          current.reactions,
-          source: this,
-        );
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
-      }
-    });
-    on<_RemoveReaction>((event, emit) async {
-      final current = state.entity;
-      if (current == null) return;
-      final optimistic = current.removeReaction(event.reaction);
-      _reactionsOverride = optimistic.reactions;
-      emit(_Loaded(optimistic));
-      V5FeedCubit.notifyReactions(
-        optimistic.id,
-        optimistic.reactions,
-        source: this,
-      );
-      try {
-        await _repository.removeReaction(current.id, event.reaction.emoji);
-        final refreshed = await _repository.getNotice(current.id);
-        _reactionsOverride = refreshed.reactions;
-        V5FeedCubit.notifyReactions(
-          refreshed.id,
-          refreshed.reactions,
-          source: this,
-        );
-        emit(_Loaded(_applyOverrides(refreshed)));
-      } catch (e) {
-        _reactionsOverride = current.reactions;
-        V5FeedCubit.notifyReactions(
-          current.id,
-          current.reactions,
-          source: this,
-        );
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
-      }
-    });
+    on<_AddReaction>(
+      (event, emit) => _changeReaction(event.reaction, emit, add: true),
+    );
+    on<_RemoveReaction>(
+      (event, emit) => _changeReaction(event.reaction, emit, add: false),
+    );
     on<_GetFull>((event, emit) async {
       if (state.entity == null) return;
       try {
@@ -180,6 +124,43 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       _reactionsOverride = event.reactions;
       emit(_Loaded(entity.copyWith(reactions: event.reactions)));
     });
+  }
+
+  Future<void> _changeReaction(
+    NoticeReaction reaction,
+    Emitter<NoticeState> emit, {
+    required bool add,
+  }) async {
+    final current = state.entity;
+    if (current == null) return;
+    final optimistic = add
+        ? current.addReaction(reaction)
+        : current.removeReaction(reaction);
+    _reactionsOverride = optimistic.reactions;
+    emit(_Loaded(optimistic));
+    V5FeedCubit.notifyReactions(current.id, optimistic.reactions, source: this);
+
+    final NoticeEntity saved;
+    try {
+      saved = add
+          ? await _repository.addReaction(current.id, reaction.emoji)
+          : await _repository.removeReaction(current.id, reaction.emoji);
+    } catch (error) {
+      _reactionsOverride = current.reactions;
+      V5FeedCubit.notifyReactions(current.id, current.reactions, source: this);
+      emit(NoticeState.error(error.toString(), statusCode: error.statusCode));
+      return;
+    }
+
+    _reactionsOverride = saved.reactions;
+    V5FeedCubit.notifyReactions(current.id, saved.reactions, source: this);
+    emit(_Loaded(_applyOverrides(state.entity ?? current)));
+    try {
+      final refreshed = await _repository.getNotice(current.id);
+      emit(_Loaded(_applyOverrides(refreshed)));
+    } catch (_) {
+      // The reaction is already saved. Keep the confirmed state on refresh failure.
+    }
   }
 
   @override

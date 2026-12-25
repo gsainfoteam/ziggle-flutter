@@ -57,7 +57,7 @@ void main() {
                     body: '<p>본문</p>',
                     placeholderBuilder: (animate) =>
                         V5DetailBodySkeleton(animate: animate),
-                    webViewBuilder: (onResize) => _ProbeWebView(
+                    webViewBuilder: (onResize, _) => _ProbeWebView(
                       onInit: () => initCount++,
                       onDispose: () => disposeCount++,
                       onResizeReady: (fn) => triggerResize = fn,
@@ -97,6 +97,46 @@ void main() {
       expect(disposeCount, 0);
       expect(tester.getSize(find.byType(_ProbeWebView)).height, 1640);
       expect(find.text('FOOTER'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a loaded empty document accepts the fetched body at zero height',
+    (tester) async {
+      final updates = <String>[];
+      late ValueChanged<Future<void> Function(String)> ready;
+      late ValueChanged<double> resize;
+
+      Future<void> pumpBody(String body) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NoticeBody(
+              body: body,
+              placeholderBuilder: (animate) =>
+                  V5DetailBodySkeleton(animate: animate),
+              webViewBuilder: (onResize, onReady) {
+                resize = onResize;
+                ready = onReady;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+
+      await pumpBody('');
+      resize(0);
+      await pumpBody('<p>Fetched notice</p>');
+      expect(updates, isEmpty);
+      expect(find.byType(V5DetailBodySkeleton), findsOneWidget);
+
+      ready((html) async {
+        updates.add(html);
+        resize(72);
+      });
+      await tester.pumpAndSettle();
+      expect(updates, ['<p>Fetched notice</p>']);
+      expect(find.byType(V5DetailBodySkeleton), findsNothing);
     },
   );
 }

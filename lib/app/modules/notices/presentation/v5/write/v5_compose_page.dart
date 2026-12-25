@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
@@ -51,28 +52,29 @@ class _V5ComposePageState extends State<V5ComposePage> {
   late final String _initialKorean;
   late _English _version;
   late bool _english = widget.showEnglish;
-  bool _expired = false;
+  Timer? _koreanExpiry;
 
   V5EditorData get _ko => _editors[Language.ko]!;
   V5EditorData get _en => _editors[Language.en]!;
   V5EditorData get _current => _english ? _en : _ko;
   bool get _hasEnglish => _version != _English.absent;
   bool get _aiDraft => _version == _English.translated;
-  bool get _existingEnglish =>
-      _original?.contents.containsKey(Language.en) ?? false;
+  bool get _existingEnglish => _original?.langs.contains(Language.en) ?? false;
+  bool get _koreanExpired => _original?.isPublished ?? false;
   bool get _canContinue =>
-      !_expired &&
       !_ai.state.isLoading &&
-      _ko.valid &&
-      (!_hasEnglish || _en.valid) &&
-      (!widget.showEnglish || _en.valid);
+      (_koreanExpired
+          ? !_existingEnglish && _hasEnglish && _en.valid
+          : _ko.valid && ((!_hasEnglish && !widget.showEnglish) || _en.valid));
 
   @override
   void initState() {
     super.initState();
     final draft = _bloc.state.draft;
     Document document(Language lang) {
-      final body = draft.bodies[lang] ?? _original?.contents[lang];
+      final body =
+          (lang == Language.ko && _koreanExpired ? null : draft.bodies[lang]) ??
+          _original?.contents[lang];
       return body == null || body.trim().isEmpty
           ? Document()
           : documentFromHtml(body);
@@ -99,10 +101,25 @@ class _V5ComposePageState extends State<V5ComposePage> {
               draft.bodies.containsKey(Language.en))
         ? _English.manual
         : _English.absent;
+    final original = _original;
+    if (original != null && !_existingEnglish && !_koreanExpired) {
+      _koreanExpiry = Timer(
+        original.publishedAt.difference(DateTime.now()) +
+            const Duration(milliseconds: 1),
+        () {
+          _ko.bodyFocus.unfocus();
+          _ko.body.readOnly = true;
+          _ko.body.document = documentFromHtml(
+            original.contents[Language.ko] ?? original.contents.current,
+          );
+        },
+      );
+    }
   }
 
   @override
   void dispose() {
+    _koreanExpiry?.cancel();
     for (final editor in _editors.values) {
       editor.dispose();
     }
@@ -114,8 +131,9 @@ class _V5ComposePageState extends State<V5ComposePage> {
     final koHtml = _ko.body.html;
     final includeKo =
         !widget.editing ||
-        _bloc.state.draft.bodies.containsKey(Language.ko) ||
-        koHtml != _initialKorean;
+        !_koreanExpired &&
+            (_bloc.state.draft.bodies.containsKey(Language.ko) ||
+                koHtml != _initialKorean);
     final includeEn = _hasEnglish && !_existingEnglish;
     return _bloc.state.draft.copyWith(
       titles: {
@@ -213,10 +231,16 @@ class _V5ComposePageState extends State<V5ComposePage> {
                       spacing: 12,
                       children: [
                         if (editingBody)
-                          V5EditTimer(
-                            deadline: original!.publishedAt,
-                            onExpired: () => setState(() => _expired = true),
-                          ),
+                          _existingEnglish
+                              ? V5EditTimer(
+                                  deadline: original!.publishedAt,
+                                  onExpired: () => setState(() {}),
+                                )
+                              : V5EditTimer.menu(
+                                  deadline: original!.publishedAt,
+                                  builder: (remaining) =>
+                                      _KoreanEditStatus(remaining: remaining),
+                                ),
                         V5LanguageSegment(
                           english: _english,
                           showPlus: !_hasEnglish,
@@ -307,6 +331,42 @@ class _V5ComposePageState extends State<V5ComposePage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _KoreanEditStatus extends StatelessWidget {
+  const _KoreanEditStatus({required this.remaining});
+
+  final String? remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t.v5.compose;
+    final time = remaining;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: time == null ? V5.gray100 : V5.orange50,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          (time == null
+                  ? Assets.icons.v5.optionClock
+                  : Assets.icons.v5.editTimer)
+              .svg(),
+          Expanded(
+            child: Text(
+              time == null ? t.expired : t.timeLabel,
+              style: V5.label14,
+            ),
+          ),
+          if (time != null)
+            Text(time, style: V5.label16Semi.copyWith(color: V5.orange500)),
+        ],
       ),
     );
   }

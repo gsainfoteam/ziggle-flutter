@@ -612,7 +612,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(V5DetailBodySkeleton), findsWidgets);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is V5DetailBodySkeleton && widget.animate,
+        ),
+        findsOneWidget,
+      );
 
       // Tapping again while loading does not fire another request.
       await tester.tap(find.byType(LanguageToggle));

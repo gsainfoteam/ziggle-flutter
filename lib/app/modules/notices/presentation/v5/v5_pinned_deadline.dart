@@ -47,8 +47,11 @@ class _V5PinnedDeadlineState extends State<V5PinnedDeadline> {
     _timer?.cancel();
     final remaining = widget.deadline.difference(DateTime.now());
     if (remaining.isNegative) return;
-    _timer = Timer(remaining, () {
-      if (mounted) setState(() {});
+    // The chip uses whole days and stays active through the exact deadline.
+    final untilBoundary = remaining - Duration(days: remaining.inDays);
+    _timer = Timer(untilBoundary + const Duration(milliseconds: 1), () {
+      setState(() {});
+      _schedule();
     });
   }
 

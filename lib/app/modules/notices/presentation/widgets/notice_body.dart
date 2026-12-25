@@ -21,7 +21,11 @@ class NoticeBody extends StatefulWidget {
 
   final String body;
   final Widget Function(bool animate)? placeholderBuilder;
-  final Widget Function(void Function(double height) onResize)? webViewBuilder;
+  final Widget Function(
+    ValueChanged<double> onResize,
+    ValueChanged<Future<void> Function(String)> onDocumentReady,
+  )?
+  webViewBuilder;
 
   @override
   State<NoticeBody> createState() => _NoticeBodyState();
@@ -31,8 +35,8 @@ class _NoticeBodyState extends State<NoticeBody> {
   double _height = 1;
   bool _loaded = false;
   bool _skeletonDismissed = false;
-  final _completer = Completer<void>();
-  InAppWebViewController? _controller;
+  Future<void> Function(String)? _writeHtml;
+  bool _pendingBodyUpdate = false;
 
   /// The WebView is created only after the page has finished sliding in.
   /// Creating it starts a WKWebView on the platform thread (which runs Dart
@@ -74,22 +78,21 @@ class _NoticeBodyState extends State<NoticeBody> {
     // 전환되는 도중에 이 작업이 겹치면 애니메이션이 끊기므로, 본문이 실제로
     // 바뀐 경우에만 갱신한다.
     if (oldWidget.body == widget.body) return;
-    _completer.future.then((_) {
-      if (mounted) _updateBody();
-    });
+    final writeHtml = _writeHtml;
+    if (writeHtml == null) {
+      _pendingBodyUpdate = _showWebView;
+    } else {
+      unawaited(writeHtml(_body));
+    }
   }
 
-  Future<void> _updateBody() async {
-    final controller = _controller;
-    if (controller == null) return;
-    final json = jsonEncode(_body);
-    await controller.callAsyncJavaScript(
-      functionBody:
-          '''
-      content.innerHTML = $json;
-      window.__ziggleReportHeight?.();
-    ''',
-    );
+  void _onDocumentReady(Future<void> Function(String) writeHtml) {
+    if (!mounted) return;
+    _writeHtml = writeHtml;
+    if (_pendingBodyUpdate) {
+      _pendingBodyUpdate = false;
+      unawaited(writeHtml(_body));
+    }
   }
 
   void _handleResize(double height) {
@@ -101,7 +104,6 @@ class _NoticeBodyState extends State<NoticeBody> {
         _height = height;
       });
     }
-    if (!_completer.isCompleted) _completer.complete();
   }
 
   @override
@@ -115,7 +117,7 @@ class _NoticeBodyState extends State<NoticeBody> {
     final webView = SizedBox(
       height: _height,
       child: widget.webViewBuilder != null
-          ? widget.webViewBuilder!(_handleResize)
+          ? widget.webViewBuilder!(_handleResize, _onDocumentReady)
           : InAppWebView(
         initialSettings: InAppWebViewSettings(
           supportZoom: false,
@@ -134,7 +136,6 @@ class _NoticeBodyState extends State<NoticeBody> {
           return NavigationActionPolicy.CANCEL;
         },
         onWebViewCreated: (controller) async {
-          _controller = controller;
           controller.addJavaScriptHandler(
             handlerName: 'Resize',
             callback: (arguments) {
@@ -155,6 +156,15 @@ class _NoticeBodyState extends State<NoticeBody> {
           );
         },
         onLoadStop: (controller, _) {
+          _onDocumentReady((html) async {
+            await controller.callAsyncJavaScript(
+              functionBody:
+                  '''
+                content.innerHTML = ${jsonEncode(html)};
+                window.__ziggleReportHeight?.();
+              ''',
+            );
+          });
           controller.evaluateJavascript(
             source: 'window.__ziggleReportHeight?.();',
           );
