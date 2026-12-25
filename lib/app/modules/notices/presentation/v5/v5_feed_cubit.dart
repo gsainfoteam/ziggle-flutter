@@ -47,18 +47,26 @@ class V5FeedCubit extends Cubit<V5FeedState> {
       if (change.source == this) return;
       _applyReactions(change.id, change.reactions);
     });
+    _deletedSub = _deletedNotices.stream.listen(_applyDeleted);
+    _updatedSub = _updatedNotices.stream.listen(_applyUpdated);
   }
 
   static final _bookmarkChanges =
       StreamController<V5BookmarkChange>.broadcast();
   static final _reactionChanges =
       StreamController<V5ReactionChange>.broadcast();
+  static final _deletedNotices = StreamController<int>.broadcast();
+  static final _updatedNotices = StreamController<NoticeEntity>.broadcast();
 
   static Stream<V5BookmarkChange> get bookmarkChanges =>
       _bookmarkChanges.stream;
 
   static Stream<V5ReactionChange> get reactionChanges =>
       _reactionChanges.stream;
+
+  static Stream<int> get deletedNotices => _deletedNotices.stream;
+
+  static Stream<NoticeEntity> get updatedNotices => _updatedNotices.stream;
 
   static void notifyBookmark(int id, bool bookmarked, {Object? source}) =>
       _bookmarkChanges.add((id: id, bookmarked: bookmarked, source: source));
@@ -69,11 +77,18 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     Object? source,
   }) => _reactionChanges.add((id: id, reactions: reactions, source: source));
 
+  static void notifyDeleted(int id) => _deletedNotices.add(id);
+
+  static void notifyUpdated(NoticeEntity notice) => _updatedNotices.add(notice);
+
   final NoticeRepository _repository;
   final String _houseUnionAuthorId;
   late final StreamSubscription<V5BookmarkChange> _bookmarkSub;
   late final StreamSubscription<V5ReactionChange> _reactionSub;
+  late final StreamSubscription<int> _deletedSub;
+  late final StreamSubscription<NoticeEntity> _updatedSub;
   final _requests = <V5List, _PageRequest>{};
+  final _failedLoadMore = <V5List, bool>{};
   final _savingBookmarks = <int>{};
   final _savingLikes = <int>{};
   _AcademicHouseCursor? _academicCursor;
@@ -82,6 +97,8 @@ class V5FeedCubit extends Cubit<V5FeedState> {
   Future<void> close() async {
     await _bookmarkSub.cancel();
     await _reactionSub.cancel();
+    await _deletedSub.cancel();
+    await _updatedSub.cancel();
     return super.close();
   }
 
@@ -103,6 +120,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
   Future<void> select(NoticeType category) async {
     if (category == state.category) return;
     _academicCursor = null;
+    _failedLoadMore.remove(V5List.feed);
     emit((
       category: category,
       feed: const NoticeListState.initial(),
@@ -111,6 +129,11 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     ));
     await load(V5List.feed);
   }
+
+  /// Retries the most recent failed load on [tab], preserving pagination when
+  /// the failure happened during `more: true`.
+  Future<void> retry(V5List tab) =>
+      load(tab, more: _failedLoadMore[tab] ?? false);
 
   Future<void> load(
     V5List tab, {
@@ -152,6 +175,12 @@ class V5FeedCubit extends Cubit<V5FeedState> {
               );
         final page = await cursor.nextPage();
         if (isClosed || request != _requests[tab]) return;
+        for (final entry in request.updated.entries) {
+          cursor.updateBuffered(entry.key, (_) => entry.value);
+        }
+        for (final id in request.deletedIds) {
+          cursor.removeBuffered(id);
+        }
         for (final entry in request.bookmarks.entries) {
           cursor.updateBuffered(
             entry.key,
@@ -167,8 +196,10 @@ class V5FeedCubit extends Cubit<V5FeedState> {
         _academicCursor = cursor;
         final items = {
           if (more)
-            for (final n in _list(tab).notices) n.id: n,
-          for (final n in page.items) n.id: request.merge(n),
+            for (final n in _list(tab).notices)
+              if (!request.deletedIds.contains(n.id)) n.id: n,
+          for (final n in page.items)
+            if (!request.deletedIds.contains(n.id)) n.id: request.merge(n),
         };
         final notices = items.values.toList();
         final stalled = more && notices.length == offset;
@@ -177,6 +208,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
             : (page.estimatedTotal > notices.length
                   ? page.estimatedTotal
                   : notices.length + 1);
+        _failedLoadMore.remove(tab);
         _set(tab, NoticeListState.loaded(notices: notices, total: total));
       } else {
         final page = switch (tab) {
@@ -193,9 +225,12 @@ class V5FeedCubit extends Cubit<V5FeedState> {
         if (isClosed || request != _requests[tab]) return;
         final items = {
           if (more)
-            for (final n in _list(tab).notices) n.id: n,
-          for (final n in page.list) n.id: request.merge(n),
+            for (final n in _list(tab).notices)
+              if (!request.deletedIds.contains(n.id)) n.id: n,
+          for (final n in page.list)
+            if (!request.deletedIds.contains(n.id)) n.id: request.merge(n),
         };
+        _failedLoadMore.remove(tab);
         _set(
           tab,
           NoticeListState.loaded(
@@ -206,6 +241,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
       }
     } catch (e) {
       if (isClosed || request != _requests[tab] || suppressError) return;
+      _failedLoadMore[tab] = more;
       final previous = _list(tab);
       _set(
         tab,
@@ -226,7 +262,10 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     if (!_savingBookmarks.add(notice.id)) return;
     try {
       await _repository.setBookmark(notice.id, saved);
-      if (isClosed) return;
+      if (isClosed) {
+        notifyBookmark(notice.id, saved, source: this);
+        return;
+      }
       await _applyBookmark(notice.id, saved, broadcast: true);
     } finally {
       _savingBookmarks.remove(notice.id);
@@ -295,6 +334,24 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     }
   }
 
+  void _applyDeleted(int id) {
+    if (isClosed) return;
+    _academicCursor?.removeBuffered(id);
+    for (final tab in V5List.values) {
+      _requests[tab]?.deletedIds.add(id);
+      _update(tab, id, (_) => null);
+    }
+  }
+
+  void _applyUpdated(NoticeEntity notice) {
+    if (isClosed) return;
+    _academicCursor?.updateBuffered(notice.id, (_) => notice);
+    for (final tab in V5List.values) {
+      _requests[tab]?.updated[notice.id] = notice;
+      _update(tab, notice.id, (_) => notice);
+    }
+  }
+
   void _update(
     V5List tab,
     int id,
@@ -325,12 +382,15 @@ class V5FeedCubit extends Cubit<V5FeedState> {
 class _PageRequest {
   final bookmarks = <int, bool>{};
   final reactions = <int, List<NoticeReactionEntity>>{};
+  final deletedIds = <int>{};
+  final updated = <int, NoticeEntity>{};
 
   NoticeEntity merge(NoticeEntity notice) {
+    final base = updated[notice.id] ?? notice;
     final saved = bookmarks[notice.id];
     final fire = reactions[notice.id];
-    if (saved == null && fire == null) return notice;
-    return notice.copyWith(isBookmarked: saved, reactions: fire);
+    if (saved == null && fire == null) return base;
+    return base.copyWith(isBookmarked: saved, reactions: fire);
   }
 }
 
@@ -378,6 +438,12 @@ class _AcademicHouseCursor {
   void updateBuffered(int id, NoticeEntity Function(NoticeEntity) change) {
     _academic.updateBuffered(id, change);
     _house.updateBuffered(id, change);
+  }
+
+  void removeBuffered(int id) {
+    _emittedIds.add(id);
+    _academic.removeBuffered(id);
+    _house.removeBuffered(id);
   }
 
   Future<({List<NoticeEntity> items, bool hasMore, int estimatedTotal})>
@@ -511,6 +577,11 @@ class _FeedStream {
     buffer
       ..clear()
       ..addAll(updated);
+  }
+
+  void removeBuffered(int id) {
+    if (buffer.isEmpty) return;
+    buffer.removeWhere((item) => item.id == id);
   }
 
   Future<void> fetchNext(int limit) async {

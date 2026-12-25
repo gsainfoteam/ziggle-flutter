@@ -11,6 +11,7 @@ import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_en
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/draft_save_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 
 part 'notice_write_bloc.freezed.dart';
 
@@ -94,6 +95,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
 
         if (event.prevNotice != null) {
           final notice = await _publishEdit(event.prevNotice!, draft);
+          V5FeedCubit.notifyUpdated(notice);
           emit(_Done(draft, notice));
         } else {
           final notice =

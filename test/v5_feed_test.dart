@@ -45,6 +45,7 @@ class _Repository extends Fake implements NoticeRepository {
   bool failList = false;
   bool waitForResponse = false;
   List<NoticeEntity>? saved;
+  List<NoticeEntity>? feedItems;
   Future<NoticeListEntity>? nextBookmarks;
   int? searchTotal;
 
@@ -61,6 +62,13 @@ class _Repository extends Fake implements NoticeRepository {
     calls.add((type, offset, search));
     if (failList) throw StateError('offline');
     if (type == NoticeType.recruit || waitForResponse) return slow.future;
+    if (feedItems != null && search == null) {
+      final start = offset ?? 0;
+      return NoticeListEntity(
+        total: feedItems!.length,
+        list: feedItems!.skip(start).take(1).toList(),
+      );
+    }
     final items = [
       if (search == null || notice.titles.current.contains(search)) notice,
     ];
@@ -854,24 +862,211 @@ void main() {
         expect(emitted.likes, 1);
       },
     );
+
+    test(
+      'delete and update broadcasts remove or replace notices across feed, bookmarks, written, and buffered academic cursor',
+      () async {
+        final base = DateTime(2026, 12, 25, 12);
+        final first = noticeItem(
+          id: 700,
+          createdAt: base,
+          authorUuid: otherUuid,
+          category: NoticeCategory.academic,
+        ).copyWith(isBookmarked: true);
+        final buffered = noticeItem(
+          id: 701,
+          createdAt: base.subtract(const Duration(minutes: 30)),
+          authorUuid: houseUuid,
+          authorName: '하우스연합회',
+          category: NoticeCategory.etc,
+        );
+        final academicItems = [
+          first,
+          for (var i = 1; i < 10; i++)
+            noticeItem(
+              id: 710 + i,
+              createdAt: base.subtract(Duration(minutes: i)),
+              authorUuid: otherUuid,
+              category: NoticeCategory.academic,
+            ),
+        ];
+
+        final syncRepo = _AcademicMergeRepo(
+          academic: academicItems,
+          house: [buffered],
+          bookmarks: [first],
+          written: [first],
+        );
+        final syncCubit = V5FeedCubit(syncRepo, houseUnionAuthorId: houseUuid);
+        addTearDown(syncCubit.close);
+
+        await syncCubit.select(NoticeType.academic);
+        await syncCubit.load(V5List.bookmarks);
+        await syncCubit.load(V5List.written);
+
+        // Update visible notice #700 and buffered notice #701.
+        final updatedFirst = NoticeEntity(
+          id: 700,
+          views: first.views,
+          langs: first.langs,
+          deadline: first.deadline,
+          currentDeadline: first.currentDeadline,
+          createdAt: first.createdAt,
+          deletedAt: first.deletedAt,
+          tags: first.tags,
+          titles: const {Language.ko: '수정된 제목 700'},
+          contents: first.contents,
+          additionalContents: first.additionalContents,
+          reactions: first.reactions,
+          author: first.author,
+          images: first.images,
+          documents: first.documents,
+          isReminded: first.isReminded,
+          isBookmarked: first.isBookmarked,
+          publishedAt: first.publishedAt,
+          group: first.group,
+          category: first.category,
+          crawledUrl: first.crawledUrl,
+          summary: first.summary,
+        );
+        final updatedBuffered = NoticeEntity(
+          id: 701,
+          views: buffered.views,
+          langs: buffered.langs,
+          deadline: buffered.deadline,
+          currentDeadline: buffered.currentDeadline,
+          createdAt: buffered.createdAt,
+          deletedAt: buffered.deletedAt,
+          tags: buffered.tags,
+          titles: const {Language.ko: '수정된 제목 701'},
+          contents: buffered.contents,
+          additionalContents: buffered.additionalContents,
+          reactions: buffered.reactions,
+          author: buffered.author,
+          images: buffered.images,
+          documents: buffered.documents,
+          isReminded: buffered.isReminded,
+          isBookmarked: buffered.isBookmarked,
+          publishedAt: buffered.publishedAt,
+          group: buffered.group,
+          category: buffered.category,
+          crawledUrl: buffered.crawledUrl,
+          summary: buffered.summary,
+        );
+        V5FeedCubit.notifyUpdated(updatedFirst);
+        V5FeedCubit.notifyUpdated(updatedBuffered);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          syncCubit.state.feed.notices.firstWhere((n) => n.id == 700).titles.current,
+          '수정된 제목 700',
+        );
+        expect(
+          syncCubit.state.bookmarks.notices.single.titles.current,
+          '수정된 제목 700',
+        );
+        expect(
+          syncCubit.state.written.notices.single.titles.current,
+          '수정된 제목 700',
+        );
+
+        // Delete visible notice #700 -> removed from all three lists.
+        V5FeedCubit.notifyDeleted(700);
+        await Future<void>.delayed(Duration.zero);
+        expect(syncCubit.state.feed.notices.any((n) => n.id == 700), isFalse);
+        expect(syncCubit.state.bookmarks.notices, isEmpty);
+        expect(syncCubit.state.written.notices, isEmpty);
+
+        // Load next academic page -> buffered #701 carries its updated title.
+        await syncCubit.load(V5List.feed, more: true);
+        expect(
+          syncCubit.state.feed.notices.firstWhere((n) => n.id == 701).titles.current,
+          '수정된 제목 701',
+        );
+      },
+    );
   });
+
+  testWidgets(
+    'retry button after failed pagination keeps page 1 and retries load(more: true)',
+    (tester) async {
+      final first = NoticeModel(
+        id: 101,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 12),
+        publishedAt: DateTime(2026, 12, 25, 12),
+        title: '첫 번째 공지',
+        content: '본문 1',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final second = NoticeModel(
+        id: 102,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 11),
+        publishedAt: DateTime(2026, 12, 25, 11),
+        title: '두 번째 공지',
+        content: '본문 2',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      repo.feedItems = [first, second];
+
+      await cubit.load(V5List.feed);
+      expect(cubit.state.feed.notices, [first]);
+
+      repo.failList = true;
+      await cubit.load(V5List.feed, more: true);
+      expect(cubit.state.feed.mapOrNull(error: (_) => true), isTrue);
+
+      await tester.pumpWidget(app(const V5NoticeList(tab: V5List.feed)));
+      await tester.pump();
+      expect(find.text('첫 번째 공지'), findsOneWidget);
+      final retry = find.widgetWithText(TextButton, '다시 시도');
+      expect(retry, findsOneWidget);
+
+      repo.failList = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      // Must retry from offset 1 (more: true), NOT reset to offset 0!
+      expect(repo.calls.last, (NoticeType.all, 1, null));
+      expect(cubit.state.feed.notices.map((n) => n.id), [101, 102]);
+      expect(find.text('첫 번째 공지'), findsOneWidget);
+      expect(find.text('두 번째 공지'), findsOneWidget);
+      expect(retry, findsNothing);
+    },
+  );
 }
 
 class _AcademicMergeRepo extends Fake implements NoticeRepository {
   _AcademicMergeRepo({
     required this.academic,
     required this.house,
+    this.bookmarks = const [],
+    this.written = const [],
     this.houseReportedTotal,
   });
 
   final List<NoticeEntity> academic;
   final List<NoticeEntity> house;
+  final List<NoticeEntity> bookmarks;
+  final List<NoticeEntity> written;
   final int? houseReportedTotal;
   final requestedAuthorIds = <String>[];
   int totalCalls = 0;
   int _inFlight = 0;
   int maxConcurrent = 0;
   bool failNext = false;
+
+  @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) async =>
+      NoticeListEntity(
+        total: bookmarks.length,
+        list: bookmarks.skip(offset).toList(),
+      );
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -904,6 +1099,10 @@ class _AcademicMergeRepo extends Fake implements NoticeRepository {
       if (type == NoticeType.academic) {
         final slice = academic.skip(start).take(count).toList();
         return NoticeListEntity(total: academic.length, list: slice);
+      }
+      if (type == NoticeType.written) {
+        final slice = written.skip(start).take(count).toList();
+        return NoticeListEntity(total: written.length, list: slice);
       }
       return NoticeListEntity(total: 0, list: const []);
     } finally {

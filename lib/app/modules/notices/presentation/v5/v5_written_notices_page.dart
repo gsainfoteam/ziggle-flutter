@@ -41,7 +41,6 @@ class _V5WrittenNoticesPageState extends State<V5WrittenNoticesPage>
   @override
   void didPopNext() {
     AnalyticsRepository.pageView(AnalyticsEvent.list(NoticeType.written));
-    unawaited(_cubit.load(V5List.written, silent: true));
   }
 
   @override

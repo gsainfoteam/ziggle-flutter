@@ -24,6 +24,8 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
   bool _savingBookmark = false;
   bool? _bookmarkOverride;
   List<NoticeReactionEntity>? _reactionsOverride;
+  int _reactionSeq = 0;
+  Future<void> _reactionQueue = Future<void>.value();
 
   NoticeEntity _applyOverrides(NoticeEntity notice) {
     if (_bookmarkOverride == null && _reactionsOverride == null) return notice;
@@ -66,31 +68,51 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       }
     });
     on<_SendNotification>((event, emit) async {
-      if (state.entity == null) return;
+      final current = state.entity;
+      if (current == null) return;
       try {
-        emit(_Loading(state.entity!.copyWith(publishedAt: DateTime.now())));
+        emit(_Loading(current.copyWith(publishedAt: DateTime.now())));
         _analyticsRepository.logEvent(
           EventType.action,
-          AnalyticsEvent.noticeSendNotification(state.entity!.id),
+          AnalyticsEvent.noticeSendNotification(current.id),
         );
-        final entity = await _repository.sendNotification(state.entity!.id);
+        final entity = _applyOverrides(
+          await _repository.sendNotification(current.id),
+        );
+        V5FeedCubit.notifyUpdated(entity);
         emit(_Loaded(entity));
       } catch (e) {
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
+        emit(
+          NoticeState.error(
+            e.toString(),
+            statusCode: e.statusCode,
+            entity: current,
+          ),
+        );
+        emit(_Loaded(current));
       }
     });
     on<_Delete>((event, emit) async {
-      if (state.entity == null) return;
+      final current = state.entity;
+      if (current == null) return;
       try {
-        emit(_Loading(state.entity!));
+        emit(_Loading(current));
         _analyticsRepository.logEvent(
           EventType.action,
-          AnalyticsEvent.noticeDelete(state.entity!.id),
+          AnalyticsEvent.noticeDelete(current.id),
         );
-        await _repository.deleteNotice(state.entity!.id);
+        await _repository.deleteNotice(current.id);
+        V5FeedCubit.notifyDeleted(current.id);
         emit(const _Deleted());
       } catch (e) {
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
+        emit(
+          NoticeState.error(
+            e.toString(),
+            statusCode: e.statusCode,
+            entity: current,
+          ),
+        );
+        emit(_Loaded(current));
       }
     });
     on<_AddReaction>(
@@ -100,16 +122,24 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       (event, emit) => _changeReaction(event.reaction, emit, add: false),
     );
     on<_GetFull>((event, emit) async {
-      if (state.entity == null) return;
+      final current = state.entity;
+      if (current == null) return;
       try {
-        emit(_Loading(state.entity!));
-        final notice = await _repository.getNotice(
-          state.entity!.id,
-          getAllLanguages: true,
+        emit(_Loading(current));
+        final notice = _applyOverrides(
+          await _repository.getNotice(current.id, getAllLanguages: true),
         );
-        emit(_Loaded(_applyOverrides(notice)));
+        V5FeedCubit.notifyUpdated(notice);
+        emit(_Loaded(notice));
       } catch (e) {
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
+        emit(
+          NoticeState.error(
+            e.toString(),
+            statusCode: e.statusCode,
+            entity: current,
+          ),
+        );
+        emit(_Loaded(current));
       }
     });
     on<_SetBookmark>((event, emit) {
@@ -133,6 +163,8 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
   }) async {
     final current = state.entity;
     if (current == null) return;
+    final seq = ++_reactionSeq;
+    final previousReactions = current.reactions;
     final optimistic = add
         ? current.addReaction(reaction)
         : current.removeReaction(reaction);
@@ -140,23 +172,43 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     emit(_Loaded(optimistic));
     V5FeedCubit.notifyReactions(current.id, optimistic.reactions, source: this);
 
+    final previous = _reactionQueue;
+    final gate = Completer<void>();
+    _reactionQueue = gate.future;
+    await previous;
+
     final NoticeEntity saved;
     try {
       saved = add
           ? await _repository.addReaction(current.id, reaction.emoji)
           : await _repository.removeReaction(current.id, reaction.emoji);
     } catch (error) {
-      _reactionsOverride = current.reactions;
-      V5FeedCubit.notifyReactions(current.id, current.reactions, source: this);
-      emit(NoticeState.error(error.toString(), statusCode: error.statusCode));
+      gate.complete();
+      if (seq != _reactionSeq) return;
+      _reactionsOverride = previousReactions;
+      V5FeedCubit.notifyReactions(current.id, previousReactions, source: this);
+      final restored = (state.entity ?? current).copyWith(
+        reactions: previousReactions,
+      );
+      emit(
+        NoticeState.error(
+          error.toString(),
+          statusCode: error.statusCode,
+          entity: restored,
+        ),
+      );
+      emit(_Loaded(restored));
       return;
     }
+    gate.complete();
+    if (seq != _reactionSeq) return;
 
     _reactionsOverride = saved.reactions;
     V5FeedCubit.notifyReactions(current.id, saved.reactions, source: this);
     emit(_Loaded(_applyOverrides(state.entity ?? current)));
     try {
       final refreshed = await _repository.getNotice(current.id);
+      if (seq != _reactionSeq) return;
       emit(_Loaded(_applyOverrides(refreshed)));
     } catch (_) {
       // The reaction is already saved. Keep the confirmed state on refresh failure.
@@ -177,9 +229,10 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     _savingBookmark = true;
     try {
       await _repository.setBookmark(entity.id, saved);
-      if (isClosed) return;
-      add(NoticeEvent.setBookmark(saved));
       V5FeedCubit.notifyBookmark(entity.id, saved, source: this);
+      if (!isClosed) {
+        add(NoticeEvent.setBookmark(saved));
+      }
     } finally {
       _savingBookmark = false;
     }
@@ -208,9 +261,17 @@ sealed class NoticeState with _$NoticeState {
   const factory NoticeState.loaded(NoticeEntity entity) = _Loaded;
   const factory NoticeState.loading(NoticeEntity entity) = _Loading;
   const factory NoticeState.deleted() = _Deleted;
-  const factory NoticeState.error(String message, {int? statusCode}) = _Error;
+  const factory NoticeState.error(
+    String message, {
+    int? statusCode,
+    NoticeEntity? entity,
+  }) = _Error;
 
-  NoticeEntity? get entity => mapOrNull(loaded: (state) => state.entity);
+  NoticeEntity? get entity => mapOrNull(
+    loaded: (state) => state.entity,
+    loading: (state) => state.entity,
+    error: (state) => state.entity,
+  );
   bool get isLoaded => this is _Loaded;
   bool get isDeleted => this is _Deleted;
 }

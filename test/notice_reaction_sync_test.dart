@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -12,14 +14,43 @@ class _Repository extends Fake implements NoticeRepository {
 
   NoticeEntity notice;
   int refreshAttempts = 0;
+  bool failAdd = false;
+  bool failRefresh = true;
+  Completer<NoticeEntity>? addGate;
+  Completer<void>? bookmarkGate;
+  final callLog = <String>[];
 
   @override
-  Future<NoticeEntity> addReaction(int id, String emoji) async =>
-      notice = notice.addReaction(NoticeReaction.like);
+  Future<NoticeEntity> addReaction(int id, String emoji) async {
+    callLog.add('add:$emoji');
+    if (addGate != null) return addGate!.future;
+    if (failAdd) throw StateError('add failed');
+    return notice = notice.addReaction(NoticeReaction.like);
+  }
 
   @override
-  Future<NoticeEntity> removeReaction(int id, String emoji) async =>
-      notice = notice.removeReaction(NoticeReaction.like);
+  Future<NoticeEntity> removeReaction(int id, String emoji) async {
+    callLog.add('remove:$emoji');
+    return notice = notice.removeReaction(NoticeReaction.like);
+  }
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) async {
+    callLog.add('bookmark:$bookmarked');
+    if (bookmarkGate != null) await bookmarkGate!.future;
+    notice = notice.copyWith(isBookmarked: bookmarked);
+  }
+
+  @override
+  Future<void> deleteNotice(int id) async {
+    callLog.add('delete:$id');
+  }
+
+  @override
+  Future<NoticeEntity> sendNotification(int id) async {
+    callLog.add('send:$id');
+    return notice = notice.copyWith(publishedAt: DateTime(2020));
+  }
 
   @override
   Future<NoticeEntity> getNotice(
@@ -29,7 +60,8 @@ class _Repository extends Fake implements NoticeRepository {
     Language? lang,
   }) async {
     refreshAttempts++;
-    throw StateError('refresh failed');
+    if (failRefresh) throw StateError('refresh failed');
+    return notice;
   }
 }
 
@@ -71,4 +103,130 @@ void main() {
       },
     );
   }
+
+  test(
+    'failed reaction keeps entity intact and restores original reactions without stalling on error',
+    () async {
+      const like = NoticeReaction.like;
+      final original = NoticeEntity.fromId(42);
+      final repository = _Repository(original)..failAdd = true;
+      final bloc = NoticeBloc(
+        repository,
+        MockAnalyticsRepository(),
+        initial: original,
+      );
+      addTearDown(bloc.close);
+
+      final states = <NoticeState>[];
+      final sub = bloc.stream.listen(states.add);
+      addTearDown(sub.cancel);
+
+      bloc.add(const NoticeEvent.addReaction(like));
+      await pumpEventQueue();
+
+      expect(states.any((s) => s.mapOrNull(error: (_) => true) == true), isTrue);
+      // Every emitted state preserves a non-null entity so detail never falls back to a loader.
+      expect(states.every((s) => s.entity != null), isTrue);
+      expect(bloc.state.isLoaded, isTrue);
+      expect(bloc.state.entity?.reacted(like), isFalse);
+    },
+  );
+
+  test(
+    'rapid add then remove serializes mutations so a late add response cannot overwrite remove',
+    () async {
+      const like = NoticeReaction.like;
+      final original = NoticeEntity.fromId(42);
+      final addGate = Completer<NoticeEntity>();
+      final repository = _Repository(original)
+        ..addGate = addGate
+        ..failRefresh = false;
+      final bloc = NoticeBloc(
+        repository,
+        MockAnalyticsRepository(),
+        initial: original,
+      );
+      addTearDown(bloc.close);
+
+      final changes = <bool>[];
+      final sub = V5FeedCubit.reactionChanges.listen((change) {
+        changes.add(
+          change.reactions.any((r) => r.emoji == like.emoji && r.isReacted),
+        );
+      });
+      addTearDown(sub.cancel);
+
+      bloc.add(const NoticeEvent.addReaction(like));
+      bloc.add(const NoticeEvent.removeReaction(like));
+      await pumpEventQueue();
+
+      // Remove must wait behind the in-flight add mutation.
+      expect(repository.callLog, ['add:🔥']);
+
+      // Complete the delayed add response.
+      repository.notice = original.addReaction(like);
+      addGate.complete(repository.notice);
+      await pumpEventQueue();
+
+      expect(repository.callLog, ['add:🔥', 'remove:🔥']);
+      expect(bloc.state.entity?.reacted(like), isFalse);
+      expect(changes.last, isFalse);
+    },
+  );
+
+  test(
+    'bookmark save completing after NoticeBloc closes still broadcasts change',
+    () async {
+      final original = NoticeEntity.fromId(42);
+      final gate = Completer<void>();
+      final repository = _Repository(original)..bookmarkGate = gate;
+      final bloc = NoticeBloc(
+        repository,
+        MockAnalyticsRepository(),
+        initial: original,
+      );
+
+      final broadcasts = <V5BookmarkChange>[];
+      final sub = V5FeedCubit.bookmarkChanges.listen(broadcasts.add);
+      addTearDown(sub.cancel);
+
+      final save = bloc.toggleBookmark();
+      await pumpEventQueue();
+      await bloc.close();
+
+      gate.complete();
+      await save;
+      await pumpEventQueue();
+
+      expect(broadcasts, hasLength(1));
+      expect(broadcasts.single.id, 42);
+      expect(broadcasts.single.bookmarked, isTrue);
+    },
+  );
+
+  test('delete and sendNotification broadcast deleted and updated notices', () async {
+    final original = NoticeEntity.fromId(42);
+    final repository = _Repository(original);
+    final bloc = NoticeBloc(
+      repository,
+      MockAnalyticsRepository(),
+      initial: original,
+    );
+    addTearDown(bloc.close);
+
+    final deleted = <int>[];
+    final updated = <NoticeEntity>[];
+    final dSub = V5FeedCubit.deletedNotices.listen(deleted.add);
+    final uSub = V5FeedCubit.updatedNotices.listen(updated.add);
+    addTearDown(dSub.cancel);
+    addTearDown(uSub.cancel);
+
+    bloc.add(const NoticeEvent.sendNotification());
+    await pumpEventQueue();
+    expect(updated.map((n) => n.id), [42]);
+
+    bloc.add(const NoticeEvent.delete());
+    await pumpEventQueue();
+    expect(deleted, [42]);
+  });
 }

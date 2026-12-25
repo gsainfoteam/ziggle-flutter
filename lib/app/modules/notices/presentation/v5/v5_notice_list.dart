@@ -186,7 +186,7 @@ class _V5NoticeListState extends State<V5NoticeList> {
             if (failed)
               SliverToBoxAdapter(
                 child: TextButton(
-                  onPressed: () => cubit.load(tab),
+                  onPressed: () => cubit.retry(tab),
                   child: Text(context.t.v5.retry),
                 ),
               ),
