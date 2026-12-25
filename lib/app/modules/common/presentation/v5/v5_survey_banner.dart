@@ -28,16 +28,72 @@ class V5SurveyBannerSlot extends StatefulWidget {
 }
 
 class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
-  (V5SurveyType, int)? _lastLoggedExposure;
+  ModalRoute<dynamic>? _route;
+  Animation<double>? _routeAnimation;
+  Size _screenSize = Size.zero;
+  bool _checkScheduled = false;
+  (V5SurveyRepository, V5SurveyType, int)? _pendingExposure;
 
-  void _logExposureIfNeeded(V5SurveyType survey, int showCount) {
-    final key = (survey, showCount);
-    if (_lastLoggedExposure == key) return;
-    _lastLoggedExposure = key;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _screenSize = MediaQuery.sizeOf(context);
+    _route = ModalRoute.of(context);
+    final routeAnimation = _route?.animation;
+    if (_routeAnimation != routeAnimation) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = routeAnimation;
+      _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
+    }
+    _scheduleVisibilityCheck();
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _scheduleVisibilityCheck();
+    }
+  }
+
+  void _scheduleVisibilityCheck() {
+    if (_checkScheduled || !mounted) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      _logExposureIfVisible();
+    });
+  }
+
+  void _logExposureIfVisible() {
+    if (!mounted) return;
+    final pending = _pendingExposure;
+    if (pending == null) return;
+    if (_route != null && (_route!.offstage || !_route!.isCurrent)) return;
+    if (_routeAnimation != null &&
+        _routeAnimation!.status != AnimationStatus.completed) {
+      return;
+    }
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        !renderObject.attached) {
+      return;
+    }
+    final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    final visible = rect.intersect(Offset.zero & _screenSize);
+    if (visible.width <= 0 || visible.height <= 0) return;
+
+    final (repo, survey, showCount) = pending;
+    if (!repo.claimBannerExposure(survey, showCount)) return;
     sl.maybeGet<AnalyticsRepository>()?.logEvent(
       EventType.view,
       AnalyticsEvent.surveyBanner(survey: survey.code, showCount: showCount),
     );
+  }
+
+  @override
+  void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+    super.dispose();
   }
 
   @override
@@ -50,11 +106,12 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
       builder: (context, _) {
         final survey = repo.activeBanner(useV5: UiMode.useV5);
         if (survey == null) {
-          _lastLoggedExposure = null;
+          _pendingExposure = null;
           return const SizedBox.shrink();
         }
         final showCount = repo.bannerShowCount(survey);
-        _logExposureIfNeeded(survey, showCount);
+        _pendingExposure = (repo, survey, showCount);
+        _scheduleVisibilityCheck();
 
         final bannerText = context.t.v5.survey.banner;
         final isWrite = survey == V5SurveyType.write;

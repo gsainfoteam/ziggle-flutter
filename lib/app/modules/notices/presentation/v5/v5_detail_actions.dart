@@ -93,6 +93,17 @@ class V5DetailActions extends StatelessWidget {
     context.router.maybePop();
   }
 
+  static String _reactionLabel(BuildContext context, NoticeReaction reaction) {
+    final a11y = context.t.v5.a11y;
+    return switch (reaction) {
+      NoticeReaction.like => context.t.v5.fire,
+      NoticeReaction.crying => a11y.reactionCrying,
+      NoticeReaction.surprised => a11y.reactionSurprised,
+      NoticeReaction.thinking => a11y.reactionThinking,
+      NoticeReaction.sad => a11y.reactionSad,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final labels = context.t.notice.detail;
@@ -106,8 +117,10 @@ class V5DetailActions extends StatelessWidget {
         children: [
           Semantics(
             identifier: 'notice.detail.reaction.like',
+            label: '${context.t.v5.fire} ${notice.likes}',
             button: true,
             selected: liked,
+            excludeSemantics: true,
             child: ZigglePressable(
               onPressed: () => _react(context, NoticeReaction.like),
               behavior: HitTestBehavior.opaque,
@@ -153,6 +166,7 @@ class V5DetailActions extends StatelessWidget {
               for (final reaction in _emojiReactions)
                 _EmojiChip(
                   identifier: 'notice.detail.reaction.${reaction.name}',
+                  label: _reactionLabel(context, reaction),
                   icon: reaction.icon(notice.reacted(reaction)),
                   count: notice.reactionsBy(reaction),
                   selected: notice.reacted(reaction),
@@ -203,8 +217,11 @@ class V5DetailActions extends StatelessWidget {
               ),
             ],
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 4,
             children: [
               _ReportBlockAction(
                 identifier: 'notice.detail.report',
@@ -212,7 +229,12 @@ class V5DetailActions extends StatelessWidget {
                 label: context.t.v5.reportNotice,
                 onPressed: () => _reportOrBlock(context, block: false),
               ),
-              Text('·', style: V5.caption13.copyWith(color: V5.gray400)),
+              ExcludeSemantics(
+                child: Text(
+                  '·',
+                  style: V5.caption13.copyWith(color: V5.gray400),
+                ),
+              ),
               _ReportBlockAction(
                 identifier: 'notice.detail.block',
                 icon: icons.blockSlash,
@@ -230,6 +252,7 @@ class V5DetailActions extends StatelessWidget {
 class _EmojiChip extends StatelessWidget {
   const _EmojiChip({
     required this.identifier,
+    required this.label,
     required this.icon,
     required this.count,
     required this.selected,
@@ -237,6 +260,7 @@ class _EmojiChip extends StatelessWidget {
   });
 
   final String identifier;
+  final String label;
   final Widget icon;
   final int count;
   final bool selected;
@@ -245,8 +269,10 @@ class _EmojiChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     identifier: identifier,
+    label: '$label $count',
     button: true,
     selected: selected,
+    excludeSemantics: true,
     child: ZigglePressable(
       onPressed: onPressed,
       behavior: HitTestBehavior.opaque,
@@ -373,7 +399,13 @@ class _ReportBlockAction extends StatelessWidget {
           spacing: 4,
           children: [
             icon.svg(width: 16, height: 16),
-            Text(label, style: V5.caption13.copyWith(color: V5.gray500)),
+            Flexible(
+              child: Text(
+                label,
+                style: V5.caption13.copyWith(color: V5.gray500),
+                softWrap: true,
+              ),
+            ),
           ],
         ),
       ),

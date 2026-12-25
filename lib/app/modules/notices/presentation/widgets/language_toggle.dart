@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/values/palette.dart';
+import 'package:ziggle/gen/strings.g.dart';
 
 const _padding = EdgeInsets.all(5);
 const _thumbPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 5);
@@ -66,19 +67,27 @@ class _LanguageToggleState extends State<LanguageToggle>
 
   @override
   Widget build(BuildContext context) {
-    final toggle = GestureDetector(
-      onTap: _handleSwitch,
-      child: AnimatedOpacity(
-        opacity: widget.loading ? 0.65 : 1,
-        duration: const Duration(milliseconds: 150),
-        child: AnimatedBuilder(
-          animation: _position,
-          builder: (context, _) => _Toggle(
-            activeColor: widget.activeColor,
-            inactiveColor: widget.inactiveColor,
-            trackColor: widget.trackColor,
-            thumbColor: widget.thumbColor,
-            position: _position.value,
+    final enabled = !widget.disabled && !widget.loading;
+    final toggle = Semantics(
+      button: true,
+      label: context.t.v5.a11y.languageToggle,
+      value: widget.value ? 'English' : '한국어',
+      enabled: enabled,
+      onTap: enabled ? _handleSwitch : null,
+      child: GestureDetector(
+        onTap: _handleSwitch,
+        child: AnimatedOpacity(
+          opacity: widget.loading ? 0.65 : 1,
+          duration: const Duration(milliseconds: 150),
+          child: AnimatedBuilder(
+            animation: _position,
+            builder: (context, _) => _Toggle(
+              activeColor: widget.activeColor,
+              inactiveColor: widget.inactiveColor,
+              trackColor: widget.trackColor,
+              thumbColor: widget.thumbColor,
+              position: _position.value,
+            ),
           ),
         ),
       ),

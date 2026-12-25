@@ -26,9 +26,12 @@ import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_reposit
 import 'package:ziggle/app/modules/core/domain/enums/api_channel.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/api_channel_repository.dart';
+import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
+import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_reaction_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
@@ -159,10 +162,13 @@ PageInfo _placeholder(String name) =>
     PageInfo(name, builder: (_) => Scaffold(body: Text(name)));
 
 class _Notices extends Fake implements NoticeRepository {
-  _Notices({List<NoticeEntity> items = const []}) : items = [...items];
+  _Notices({List<NoticeEntity> items = const [], this.pageSize})
+    : items = [...items];
 
   List<NoticeEntity> items;
+  final int? pageSize;
   final requestedTypes = <NoticeType>[];
+  final requestedOffsets = <int>[];
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -174,10 +180,18 @@ class _Notices extends Fake implements NoticeRepository {
     String? groupId,
     String? authorId,
   }) async {
+    final start = offset ?? 0;
     requestedTypes.add(type);
+    requestedOffsets.add(start);
+    if (pageSize != null) {
+      return NoticeListEntity(
+        total: items.length,
+        list: items.skip(start).take(pageSize!).toList(),
+      );
+    }
     return NoticeListEntity(
       total: items.length,
-      list: (offset ?? 0) == 0 ? items : const [],
+      list: start == 0 ? items : const [],
     );
   }
 
@@ -628,15 +642,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(SingleNoticeShellRoute.name), findsOneWidget);
 
-      // Simulate deleting the notice on detail and popping back -> written list
-      // reloads on didPopNext and transitions to empty state.
-      notices.items = [];
+      // Simulate deleting the notice on detail via NoticeBloc broadcast and
+      // popping back -> written list removes it in-place without refetching page 0.
+      V5FeedCubit.notifyDeleted(notice.id);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
       expect(find.byType(V5WrittenNoticesPage), findsOneWidget);
       expect(find.text('내가 작성한 테스트 공지'), findsNothing);
       expect(find.text('아직 쓴 공지가 없어요'), findsOneWidget);
-      expect(notices.requestedTypes, [NoticeType.written, NoticeType.written]);
+      expect(notices.requestedTypes, [NoticeType.written]);
+    },
+  );
+
+  testWidgets(
+    'V5WrittenNoticesPage preserves loaded pagination on return from detail while applying updates in-place',
+    (tester) async {
+      final items = <NoticeModel>[
+        for (var i = 1; i <= 4; i++)
+          NoticeModel(
+            id: i,
+            views: 0,
+            title: '작성 공지 $i',
+            content: '본문 $i',
+            createdAt: DateTime(2026, 12, 25, 10 - i),
+            publishedAt: DateTime(2026, 12, 25, 10 - i),
+            reactions: const [],
+            author: const AuthorModel(name: '이정우', uuid: 'preview-user'),
+            category: NoticeCategory.etc,
+          ),
+      ];
+      final notices = _Notices(items: items, pageSize: 2);
+      sl.registerSingleton<NoticeRepository>(notices);
+
+      await pump(tester, const V5ProfilePage());
+      await tester.tap(find.text('내가 쓴 공지'));
+      await tester.pumpAndSettle();
+
+      // Short list auto-loads page 2 so both pages (4 notices) are loaded.
+      expect(notices.requestedOffsets, [0, 2]);
+      expect(find.byType(V5NoticeCard), findsNWidgets(4));
+
+      // Navigate into detail and return without destructive page-0 reload.
+      await tester.tap(find.text('작성 공지 1'));
+      await tester.pumpAndSettle();
+      expect(find.text(SingleNoticeShellRoute.name), findsOneWidget);
+
+      V5FeedCubit.notifyUpdated(items[0].copyWith(title: '수정된 작성 공지 1'));
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      expect(notices.requestedOffsets, [0, 2]);
+      expect(find.byType(V5NoticeCard), findsNWidgets(4));
+      expect(find.text('수정된 작성 공지 1'), findsOneWidget);
+      expect(find.text('작성 공지 4'), findsOneWidget);
     },
   );
 
@@ -809,4 +867,36 @@ void main() {
     expect(find.textContaining('MIT License'), findsOneWidget);
     expect(find.textContaining('Permission is hereby granted.'), findsOneWidget);
   });
+
+  testWidgets(
+    'V5PackagesPage distinguishes load errors (with retry) from an empty license list',
+    (tester) async {
+      var shouldFail = true;
+      var attempts = 0;
+      await pump(
+        tester,
+        V5PackagesPage.forTesting(
+          loadLicenses: () async {
+            attempts++;
+            if (shouldFail) throw StateError('failed to read licenses');
+            return const [];
+          },
+        ),
+      );
+
+      expect(attempts, 1);
+      expect(find.text(t.v5.licensesLoadFailed), findsOneWidget);
+      expect(find.text(t.v5.licensesEmpty), findsNothing);
+      final retry = find.widgetWithText(TextButton, t.v5.retry);
+      expect(retry, findsOneWidget);
+
+      shouldFail = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(find.text(t.v5.licensesLoadFailed), findsNothing);
+      expect(find.text(t.v5.licensesEmpty), findsOneWidget);
+    },
+  );
 }

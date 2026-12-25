@@ -30,6 +30,16 @@ class V5SurveyRepository extends ChangeNotifier {
   /// profile screen, consumed once the legacy home shell mounts.
   bool _pendingRevertPrompt = false;
 
+  /// Session-scoped deduplication for `view_survey_banner` exposures so
+  /// rebuilding or recreating the banner slot across category tab switches
+  /// does not emit duplicate exposure events for the same `(survey, showCount)`.
+  final _loggedBannerExposures = <(V5SurveyType, int)>{};
+
+  /// Claims the exposure for `(survey, showCount)` in the current session,
+  /// returning `true` only on the first call for that pair.
+  bool claimBannerExposure(V5SurveyType survey, int showCount) =>
+      _loggedBannerExposures.add((survey, showCount));
+
   V5SurveyStateModel get _data => _inMemory
       ? _memoryData
       : (_box?.get(_boxKey) ?? const V5SurveyStateModel());
@@ -167,6 +177,7 @@ class V5SurveyRepository extends ChangeNotifier {
   /// immediately eligible on the home 'All' tab while preserving write history
   /// (except `publishedNoticeCount`) and `revertShown`.
   Future<void> debugPrepareHomeBanner() async {
+    _loggedBannerExposures.clear();
     final currentNow = _now();
     final current = _data;
     final next = V5SurveyStateModel(
@@ -196,6 +207,7 @@ class V5SurveyRepository extends ChangeNotifier {
   /// `revertShown`) to defaults and re-records the current v5 session when
   /// [useV5] is enabled.
   Future<void> debugResetAll({required bool useV5}) async {
+    _loggedBannerExposures.clear();
     _pendingRevertPrompt = false;
     await _save(const V5SurveyStateModel());
     if (useV5) {

@@ -417,10 +417,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(V5SurveyBanner), findsNothing);
 
-      // Switch back to '전체' -> banner visible, tap × dismisses and logs click_survey_banner_dismiss.
+      // Switch back to '전체' -> banner visible, MUST NOT emit duplicate view_survey_banner!
       await tester.tap(find.text('전체'));
       await tester.pumpAndSettle();
       expect(find.byType(V5SurveyBanner), findsOneWidget);
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_banner'),
+        hasLength(1),
+      );
 
       await tester.tap(find.bySemanticsLabel('닫기'));
       await tester.pumpAndSettle();
@@ -433,6 +437,55 @@ void main() {
         'survey': 'v5_write',
         'showCount': 1,
       });
+    },
+  );
+
+  testWidgets(
+    'survey banner does not log exposure while covered by another route and logs once after returning',
+    (tester) async {
+      final cubit = V5FeedCubit(_NoticeRepo())..load(V5List.feed);
+      addTearDown(cubit.close);
+      final navKey = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            navigatorKey: navKey,
+            home: BlocProvider.value(
+              value: cubit,
+              child: const Scaffold(body: V5FeedPage()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Cover the feed with a pushed route BEFORE becoming eligible.
+      navKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('COVER')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('COVER'), findsOneWidget);
+
+      await surveyRepo.recordPublishedNotice();
+      await tester.pumpAndSettle();
+
+      // Covered route must suppress view_survey_banner exposure logging.
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_banner'),
+        isEmpty,
+      );
+
+      // Pop covering route -> banner becomes visible and logs exposure once.
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(V5SurveyBanner), findsOneWidget);
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_banner'),
+        hasLength(1),
+      );
     },
   );
 

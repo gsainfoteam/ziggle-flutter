@@ -15,14 +15,24 @@ import 'package:ziggle/gen/strings.g.dart';
 
 @RoutePage()
 class V5PackagesPage extends StatefulWidget {
-  const V5PackagesPage({super.key});
+  const V5PackagesPage({super.key}) : loadLicenses = null;
+
+  @visibleForTesting
+  const V5PackagesPage.forTesting({super.key, this.loadLicenses});
+
+  final Future<List<MapEntry<String, List<LicenseParagraph>>>> Function()?
+  loadLicenses;
 
   @override
   State<V5PackagesPage> createState() => _V5PackagesPageState();
 }
 
 class _V5PackagesPageState extends State<V5PackagesPage> {
-  late final Future<List<MapEntry<String, List<LicenseParagraph>>>> _licenses =
+  late Future<List<MapEntry<String, List<LicenseParagraph>>>> _licenses =
+      _load();
+
+  Future<List<MapEntry<String, List<LicenseParagraph>>>> _load() =>
+      widget.loadLicenses?.call() ??
       LicenseRegistry.licenses
           .fold(<String, List<LicenseParagraph>>{}, (previous, element) {
             if (element.packages.isEmpty) return previous;
@@ -36,6 +46,12 @@ class _V5PackagesPageState extends State<V5PackagesPage> {
           .then(
             (value) => value.entries.sortedBy((a) => a.key.toLowerCase()),
           );
+
+  void _retry() {
+    setState(() {
+      _licenses = _load();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,11 +71,33 @@ class _V5PackagesPageState extends State<V5PackagesPage> {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: V5LoadingIndicator());
                   }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 12,
+                          children: [
+                            Text(
+                              context.t.v5.licensesLoadFailed,
+                              textAlign: TextAlign.center,
+                              style: V5.label14.copyWith(color: V5.gray600),
+                            ),
+                            TextButton(
+                              onPressed: _retry,
+                              child: Text(context.t.v5.retry),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
                   final data = snapshot.data;
                   if (data == null || data.isEmpty) {
                     return Center(
                       child: Text(
-                        'No data',
+                        context.t.v5.licensesEmpty,
                         style: V5.label14.copyWith(color: V5.gray500),
                       ),
                     );

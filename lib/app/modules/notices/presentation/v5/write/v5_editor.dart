@@ -309,29 +309,47 @@ class V5FormatBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icons = Assets.icons.v5;
-    Widget button(SvgGenImage icon, bool active, VoidCallback? tap) =>
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: tap,
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active ? V5.gray100 : null,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: icon.svg(),
+    final a11y = context.t.v5.a11y;
+    Widget button(
+      SvgGenImage icon,
+      bool active,
+      VoidCallback? tap, {
+      required String label,
+      bool isToggle = true,
+    }) => Semantics(
+      button: true,
+      label: label,
+      toggled: isToggle ? active : null,
+      enabled: tap != null,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? V5.gray100 : null,
+            borderRadius: BorderRadius.circular(8),
           ),
-        );
-    Widget toggle(Attribute attr, SvgGenImage icon) =>
+          child: icon.svg(),
+        ),
+      ),
+    );
+    Widget toggle(Attribute attr, SvgGenImage icon, String label) =>
         QuillToolbarToggleStyleButton(
           attribute: attr,
           controller: controller,
           options: QuillToolbarToggleStyleButtonOptions(
             childBuilder: (dynamic _, dynamic value) {
               final extra = value as QuillToolbarToggleStyleButtonExtraOptions;
-              return button(icon, extra.isToggled, extra.onPressed);
+              return button(
+                icon,
+                extra.isToggled,
+                extra.onPressed,
+                label: label,
+              );
             },
           ),
         );
@@ -349,10 +367,10 @@ class V5FormatBar extends StatelessWidget {
               child: Row(
                 spacing: 2,
                 children: [
-                  toggle(Attribute.h1, icons.h1),
-                  toggle(Attribute.h2, icons.h2),
-                  toggle(Attribute.bold, icons.bold),
-                  toggle(Attribute.italic, icons.italic),
+                  toggle(Attribute.h1, icons.h1, a11y.formatH1),
+                  toggle(Attribute.h2, icons.h2, a11y.formatH2),
+                  toggle(Attribute.bold, icons.bold, a11y.formatBold),
+                  toggle(Attribute.italic, icons.italic, a11y.formatItalic),
                   button(
                     icons.formatLink,
                     QuillTextLink.isSelected(controller),
@@ -364,9 +382,14 @@ class V5FormatBar extends StatelessWidget {
                       );
                       link?.submit(controller);
                     },
+                    label: a11y.formatLink,
                   ),
-                  toggle(Attribute.ul, icons.bullet),
-                  toggle(Attribute.underline, icons.underline),
+                  toggle(Attribute.ul, icons.bullet, a11y.formatBullet),
+                  toggle(
+                    Attribute.underline,
+                    icons.underline,
+                    a11y.formatUnderline,
+                  ),
                 ],
               ),
             ),
@@ -379,6 +402,8 @@ class V5FormatBar extends StatelessWidget {
             icons.keyboardDown,
             false,
             () => FocusScope.of(context).unfocus(),
+            label: a11y.hideKeyboard,
+            isToggle: false,
           ),
         ],
       ),

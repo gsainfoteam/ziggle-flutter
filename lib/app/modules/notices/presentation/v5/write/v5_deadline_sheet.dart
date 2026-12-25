@@ -8,6 +8,19 @@ import 'package:ziggle/gen/strings.g.dart';
 
 import 'v5_write_widgets.dart';
 
+/// Returns a future minute-aligned default deadline (1 hour ahead) so
+/// confirming the picker's default value never saves an already-expired time.
+DateTime _defaultFutureDeadline(DateTime now) {
+  final target = now.toLocal().add(const Duration(hours: 1));
+  return DateTime(
+    target.year,
+    target.month,
+    target.day,
+    target.hour,
+    target.minute,
+  );
+}
+
 Future<DateTime?> showV5DeadlineSheet(
   BuildContext context, {
   DateTime? initial,
@@ -18,9 +31,10 @@ Future<DateTime?> showV5DeadlineSheet(
         ? const AnalyticsEvent.noticeEditChangeDeadline()
         : const AnalyticsEvent.writeConfigSetDeadline(),
   );
+  final defaultInitial = _defaultFutureDeadline(DateTime.now());
   final result = await showV5Sheet<DateTime>(
     context,
-    child: _DeadlinePicker(initial: (initial ?? DateTime.now()).toLocal()),
+    child: _DeadlinePicker(initial: (initial ?? defaultInitial).toLocal()),
   );
   AnalyticsRepository.click(
     isEdit

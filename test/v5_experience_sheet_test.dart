@@ -464,12 +464,25 @@ void main() {
     },
   );
 
-  test('all four locales define v5.prompt strings', () async {
+  test('all four locales define v5.prompt strings and reference My Info (not Settings)', () async {
+    const expectedMyInfo = {
+      AppLocale.ko: '내 정보',
+      AppLocale.en: 'My Info',
+      AppLocale.jp: '自分の情報',
+      AppLocale.ru: 'Моя информация',
+    };
+    const staleSettings = {
+      AppLocale.ko: '설정',
+      AppLocale.en: 'Settings',
+      AppLocale.jp: '設定',
+      AppLocale.ru: 'Настройках',
+    };
     for (final locale in AppLocale.values) {
       final prompt = (await locale.build()).v5.prompt;
       expect(prompt.badge, isNotEmpty);
       expect(prompt.title, isNotEmpty);
-      expect(prompt.description, isNotEmpty);
+      expect(prompt.description, contains(expectedMyInfo[locale]!));
+      expect(prompt.description, isNot(contains(staleSettings[locale]!)));
       expect(prompt.highlightWrite, isNotEmpty);
       expect(prompt.highlightBookmark, isNotEmpty);
       expect(prompt.tryNow, isNotEmpty);

@@ -6,6 +6,7 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/data/repositories/amplitude_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/data/repositories/firebase_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
@@ -246,6 +247,49 @@ void main() {
         'uiMode': 'v5',
       });
     });
+
+    test(
+      'FirebaseAnalyticsRepository strips free-text comment from survey events while Amplitude keeps it',
+      () {
+        final fbEvents = <(String, Map<String, Object>?)>[];
+        final fbRepo = FirebaseAnalyticsRepository.forTesting(
+          (name, params) => fbEvents.add((name, params)),
+        );
+        final ampEvents = <BaseEvent>[];
+        final ampRepo = AmplitudeAnalyticsRepository.forTesting(
+          ampEvents.add,
+          isV5: () => true,
+        );
+
+        const surveyEvent = AnalyticsEvent.surveyAnswered(
+          survey: 'v5_home',
+          entry: 'banner',
+          question: 'overall',
+          choice: 'keep_new',
+          comment: '연락처 010-1234-5678',
+          v5Days: 5,
+          submissionId: 'sub-pii',
+        );
+
+        fbRepo.logEvent(EventType.action, surveyEvent);
+        ampRepo.logEvent(EventType.action, surveyEvent);
+
+        expect(fbEvents, hasLength(1));
+        expect(fbEvents.single.$1, 'action_survey_answered');
+        expect(fbEvents.single.$2, {
+          'survey': 'v5_home',
+          'entry': 'banner',
+          'question': 'overall',
+          'choice': 'keep_new',
+          'v5Days': 5,
+          'submissionId': 'sub-pii',
+        });
+        expect(fbEvents.single.$2!.containsKey('comment'), isFalse);
+
+        // Amplitude preserves comment as requested.
+        expect(ampEvents.single.eventProperties?['comment'], '연락처 010-1234-5678');
+      },
+    );
   });
 
   group('UiMode.change analytics', () {

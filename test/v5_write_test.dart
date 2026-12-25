@@ -37,6 +37,8 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.d
 import 'package:ziggle/app/modules/notices/presentation/bloc/tag_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/pages/notice_write_body_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_compose_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_deadline_sheet.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_editor.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_options_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/notice_body.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
@@ -1001,5 +1003,75 @@ void main() {
     await pumpEventQueue();
     expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
     expect(bloc.state.mapOrNull(saved: (_) => true), isNull);
+  });
+
+  testWidgets('V5FormatBar buttons expose localized Semantics labels and toggled state', (
+    tester,
+  ) async {
+    final controller = QuillController.basic();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(body: V5FormatBar(controller: controller)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final semantics = tester.ensureSemantics();
+    try {
+      for (final label in [
+        '제목 1',
+        '제목 2',
+        '굵게',
+        '기울임꼴',
+        '링크 삽입',
+        '글머리 기호 목록',
+        '밑줄',
+        '키보드 숨기기',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+      final boldFinder = find.bySemanticsLabel('굵게');
+      await tester.tap(boldFinder);
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(boldFinder).flagsCollection.isToggled, isNotNull);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('showV5DeadlineSheet defaults to a future timestamp when initial is null', (
+    tester,
+  ) async {
+    DateTime? picked;
+    final beforeOpen = DateTime.now();
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  picked = await showV5DeadlineSheet(context);
+                },
+                child: const Text('OPEN_DEADLINE'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('OPEN_DEADLINE'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(t.notice.write.link.change));
+    await tester.pumpAndSettle();
+
+    expect(picked, isNotNull);
+    expect(picked!.isAfter(beforeOpen.add(const Duration(minutes: 30))), isTrue);
   });
 }
