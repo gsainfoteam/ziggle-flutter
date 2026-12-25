@@ -1,12 +1,17 @@
 import 'dart:async';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
+import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/api_channel.dart';
+import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
+import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/get_notices_query_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
@@ -20,6 +25,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_bookmarks_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_notice_card.dart';
@@ -39,6 +45,8 @@ class _Repository extends Fake implements NoticeRepository {
   bool failList = false;
   bool waitForResponse = false;
   List<NoticeEntity>? saved;
+  Future<NoticeListEntity>? nextBookmarks;
+  int? searchTotal;
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -56,7 +64,10 @@ class _Repository extends Fake implements NoticeRepository {
     final items = [
       if (search == null || notice.titles.current.contains(search)) notice,
     ];
-    return NoticeListEntity(total: items.length, list: items);
+    return NoticeListEntity(
+      total: search == null ? items.length : searchTotal ?? items.length,
+      list: items,
+    );
   }
 
   @override
@@ -67,6 +78,9 @@ class _Repository extends Fake implements NoticeRepository {
 
   @override
   Future<NoticeListEntity> getBookmarks({int offset = 0}) async {
+    final response = nextBookmarks;
+    nextBookmarks = null;
+    if (response != null) return response;
     final items = saved ?? [if (notice.isBookmarked) notice];
     return NoticeListEntity(
       total: items.length,
@@ -81,6 +95,14 @@ class _Repository extends Fake implements NoticeRepository {
   @override
   Future<NoticeEntity> removeReaction(int id, String emoji) async =>
       notice = notice.removeReaction(NoticeReaction.like);
+}
+
+class _RecordingAnalytics extends MockAnalyticsRepository {
+  final events = <(EventType, AnalyticsEvent)>[];
+
+  @override
+  void logEvent(EventType type, AnalyticsEvent event) =>
+      events.add((type, event));
 }
 
 void main() {
@@ -178,6 +200,117 @@ void main() {
     expect(cubit.state.feed.notices.single.isBookmarked, isTrue);
     expect(cubit.state.feed.notices.single.likes, 1);
   });
+
+  test('a failed bookmarks reload keeps an unsaved notice removed', () async {
+    final removed = repo.notice.copyWith(isBookmarked: true);
+    final retained = NoticeEntity.fromId(2).copyWith(isBookmarked: true);
+    final saved = NoticeListEntity(total: 2, list: [removed, retained]);
+    repo.nextBookmarks = Future.value(saved);
+    await cubit.load(V5List.bookmarks);
+    final stale = Completer<NoticeListEntity>();
+    repo.nextBookmarks = stale.future;
+    final refresh = cubit.load(V5List.bookmarks);
+
+    final replacement = Completer<NoticeListEntity>();
+    repo.nextBookmarks = replacement.future;
+    final unsave = cubit.toggleBookmark(removed);
+    await Future<void>.delayed(Duration.zero);
+    expect(cubit.state.bookmarks.notices, [retained]);
+    replacement.completeError(StateError('offline'));
+    await unsave;
+
+    stale.complete(saved);
+    await refresh;
+    expect(cubit.state.bookmarks.mapOrNull(error: (_) => true), isTrue);
+    expect(cubit.state.bookmarks.notices, [retained]);
+    expect(cubit.state.bookmarks.total, 1);
+  });
+
+  test(
+    'bookmark changes are published in write order during reloads',
+    () async {
+      await cubit.load(V5List.feed);
+      await cubit.load(V5List.bookmarks);
+      final changes = <bool>[];
+      final subscription = V5FeedCubit.bookmarkChanges.listen((change) {
+        changes.add(change.bookmarked);
+      });
+      addTearDown(subscription.cancel);
+
+      final stale = Completer<NoticeListEntity>();
+      repo.nextBookmarks = stale.future;
+      final save = cubit.toggleBookmark(repo.notice);
+      await Future<void>.delayed(Duration.zero);
+      final saved = repo.notice;
+      expect(cubit.state.bookmarks.isLoading, isTrue);
+
+      await repo.setBookmark(saved.id, false);
+      V5FeedCubit.notifyBookmark(saved.id, false);
+      await Future<void>.delayed(Duration.zero);
+      stale.complete(NoticeListEntity(total: 1, list: [saved]));
+      await save;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(changes, [true, false]);
+      expect(cubit.state.feed.notices.single.isBookmarked, isFalse);
+      expect(cubit.state.bookmarks.notices, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'bookmarks records page views on the first visit and reactivation',
+    (tester) async {
+      final analytics = _RecordingAnalytics();
+      sl.registerSingleton<AnalyticsRepository>(analytics);
+      final router = RootStackRouter.build(
+        routes: [
+          AutoRoute(
+            path: '/',
+            page: PageInfo('Tabs', builder: (_) => const AutoTabsRouter()),
+            children: [
+              AutoRoute(
+                path: '',
+                page: PageInfo('Home', builder: (_) => const SizedBox()),
+              ),
+              AutoRoute(
+                path: 'bookmarks',
+                page: PageInfo(
+                  'Bookmarks',
+                  builder: (_) => const V5BookmarksPage(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: BlocProvider.value(
+            value: cubit,
+            child: MaterialApp.router(
+              routerConfig: router.config(
+                navigatorObservers: () => [AutoRouteObserver()],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tabs = router.innerRouterOf<TabsRouter>('Tabs')!;
+      expect(analytics.events, isEmpty);
+
+      tabs.setActiveIndex(1);
+      await tester.pumpAndSettle();
+      const pageView = (EventType.pageview, AnalyticsEvent.bookmarks());
+      expect(analytics.events, [pageView]);
+      tabs.setActiveIndex(0);
+      await tester.pumpAndSettle();
+      tabs.setActiveIndex(1);
+      await tester.pumpAndSettle();
+      expect(analytics.events, [pageView, pageView]);
+    },
+  );
 
   testWidgets('a short bookmark page loads the next notice without scrolling', (
     tester,
@@ -343,6 +476,45 @@ void main() {
     expect(find.text('검색 키워드를 입력해 보세요'), findsOneWidget);
     expect(repo.calls.length, 2);
   });
+
+  for (final (label, event) in [
+    ('refresh', const NoticeListEvent.refresh()),
+    ('pagination', const NoticeListEvent.loadMore()),
+  ]) {
+    testWidgets('search retains results and offers retry after failed $label', (
+      tester,
+    ) async {
+      repo.searchTotal = 2;
+      await tester.pumpWidget(app(const V5SearchPage()));
+      await tester.enterText(find.byType(TextField), '2024');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      final result = find.text('2024 seminar');
+      expect(result, findsOneWidget);
+
+      repo.failList = true;
+      tester.element(result).read<NoticeListBloc>().add(event);
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+      expect(
+        find.ancestor(of: result, matching: find.byType(InkWell)),
+        findsOneWidget,
+      );
+      final retry = find.widgetWithText(TextButton, '다시 시도');
+      expect(retry, findsOneWidget);
+      expect(repo.calls.last, (
+        NoticeType.all,
+        label == 'pagination' ? 1 : null,
+        '2024',
+      ));
+
+      repo.failList = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+      expect(retry, findsNothing);
+    });
+  }
 
   group('API contracts & Academic + House Union merge', () {
     const houseUuid = 'd4663f15-d7c8-4e31-926b-74cb4cedded0';

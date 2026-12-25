@@ -153,7 +153,7 @@ class _V5SearchPageState extends State<V5SearchPage> {
 }
 
 class _EmptySearch extends StatelessWidget {
-  const _EmptySearch({this.query});
+  const _EmptySearch({super.key, this.query});
   final String? query;
 
   @override
@@ -195,22 +195,18 @@ class _Results extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<NoticeListBloc, NoticeListState>(
       builder: (context, state) {
+        final failed = state.mapOrNull(error: (_) => true) ?? false;
+        Widget retryButton() => TextButton(
+          onPressed: () => NoticeListBloc.refresh(context),
+          child: Text(context.t.v5.retry),
+        );
         final Widget body;
         if (state.showLoading || state == const NoticeListState.initial()) {
           body = const V5SearchSkeleton(key: ValueKey('skeleton'));
-        } else if (state.mapOrNull(error: (_) => true) ?? false) {
-          body = Center(
-            key: const ValueKey('error'),
-            child: TextButton(
-              onPressed: () => NoticeListBloc.refresh(context),
-              child: Text(context.t.v5.retry),
-            ),
-          );
         } else if (state.notices.isEmpty) {
-          body = KeyedSubtree(
-            key: const ValueKey('empty'),
-            child: _EmptySearch(query: query),
-          );
+          body = failed
+              ? Center(key: const ValueKey('error'), child: retryButton())
+              : _EmptySearch(key: const ValueKey('empty'), query: query);
         } else {
           body = InfiniteScroll(
             key: const ValueKey('results'),
@@ -266,6 +262,8 @@ class _Results extends StatelessWidget {
                   );
                 },
               ),
+              if (failed)
+                SliverToBoxAdapter(child: Center(child: retryButton())),
             ],
           );
         }

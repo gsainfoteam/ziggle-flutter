@@ -68,8 +68,14 @@ class AppRouter extends RootStackRouter {
 
   Future<void> _pushLink(String link) async {
     try {
+      final path = Uri.tryParse(link)?.path;
+      final target =
+          UiMode.useV5 &&
+              (path == '/home/category' || path == '/home/category/')
+          ? '/home/feed'
+          : link;
       // 링크 화면을 닫을 때 끝난다. 부르는 쪽은 기다리지 않는다.
-      await pushPath(link);
+      await pushPath(target);
     } catch (_) {}
   }
 

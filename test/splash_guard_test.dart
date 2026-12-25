@@ -10,6 +10,7 @@ import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/link_repository.dart';
 import 'package:ziggle/app/modules/core/presentation/bloc/link_bloc.dart';
+import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
@@ -47,6 +48,13 @@ class _LinkRepository implements LinkRepository {
   final links = StreamController<String>.broadcast();
   @override
   Stream<String> getLinkStream() => links.stream;
+}
+
+class _Settings extends Fake implements HiveSettingRepository {
+  _Settings(this.useV5);
+
+  @override
+  final bool useV5;
 }
 
 final _consentedUser = UserEntity(
@@ -94,7 +102,10 @@ class _Router extends AppRouter {
         ZiggleBottomNavigationRoute.name,
         builder: (_) => const AutoRouter(),
       ),
-      children: [AutoRoute(path: 'feed', page: _page(FeedRoute.name))],
+      children: [
+        AutoRoute(path: 'feed', page: _page(FeedRoute.name)),
+        AutoRoute(path: 'category', page: _page(CategoryRoute.name)),
+      ],
     ),
     AutoRoute(
       path: '/search',
@@ -272,4 +283,26 @@ void main() {
     expect(stack(router), [LoginRoute.name]);
     expect(_searchOpened, 0);
   });
+
+  for (final useV5 in [false, true]) {
+    testWidgets('dispatches a category link for UI mode v5=$useV5', (
+      tester,
+    ) async {
+      sl.registerSingleton<HiveSettingRepository>(_Settings(useV5));
+      auth.set(const AuthState.authenticated());
+      user.changeUser(_consentedUser);
+      await launch(tester);
+      await tester.pump(
+        useV5 ? AppRouter.v5SplashMinimum : AppRouter.splashMinimum,
+      );
+      await tester.pumpAndSettle();
+      await sendLink(tester, '/home/category');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(useV5 ? FeedRoute.name : CategoryRoute.name),
+        findsOneWidget,
+      );
+    });
+  }
 }

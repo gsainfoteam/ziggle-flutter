@@ -5,6 +5,7 @@ import 'package:ziggle/app/modules/notices/data/data_sources/remote/notice_api.d
 import 'package:ziggle/app/modules/notices/data/enums/notice_my.dart';
 import 'package:ziggle/app/modules/notices/data/models/get_notices_query_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
+import 'package:ziggle/app/modules/notices/data/repositories/mock_notice_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 
@@ -26,6 +27,41 @@ class _Dio extends Fake implements ZiggleDio {
 }
 
 void main() {
+  test(
+    'mock bookmark state stays consistent across list and detail reads',
+    () async {
+      final repo = MockNoticeRepository();
+      final notices = (await repo.getNotices()).list;
+      final ids = notices.map((notice) => notice.id).toList();
+      expect(ids.toSet(), hasLength(notices.length));
+
+      final id = ids[1];
+      await repo.setBookmark(id, true);
+      final saved = await repo.getBookmarks();
+      expect(saved.total, 1);
+      expect(saved.list.single.id, id);
+      expect(saved.list.single.isBookmarked, isTrue);
+      expect((await repo.getBookmarks(offset: 1)).list, isEmpty);
+
+      final reloaded = (await repo.getNotices()).list;
+      expect(reloaded.map((notice) => notice.id), ids);
+      expect(reloaded.where((notice) => notice.isBookmarked).single.id, id);
+      for (final notice in reloaded) {
+        final detail = await repo.getNotice(notice.id);
+        expect(detail.titles, notice.titles);
+        expect(detail.isBookmarked, notice.id == id);
+      }
+
+      await repo.setBookmark(id, false);
+      expect((await repo.getBookmarks()).list, isEmpty);
+      expect((await repo.getNotice(id)).isBookmarked, isFalse);
+      expect(
+        (await repo.getNotices()).list.any((notice) => notice.isBookmarked),
+        isFalse,
+      );
+    },
+  );
+
   test(
     'bookmark requests use the notice endpoint and a JSON boolean',
     () async {

@@ -26,6 +26,10 @@ class _V5BookmarksPageState extends State<V5BookmarksPage>
   }
 
   @override
+  void didInitTabRoute(TabPageRoute? previousRoute) =>
+      AnalyticsRepository.pageView(const AnalyticsEvent.bookmarks());
+
+  @override
   void didChangeTabRoute(previousRoute) =>
       AnalyticsRepository.pageView(const AnalyticsEvent.bookmarks());
 

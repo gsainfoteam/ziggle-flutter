@@ -227,27 +227,35 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     try {
       await _repository.setBookmark(notice.id, saved);
       if (isClosed) return;
-      await _applyBookmark(notice.id, saved);
-      notifyBookmark(notice.id, saved, source: this);
+      await _applyBookmark(notice.id, saved, broadcast: true);
     } finally {
       _savingBookmarks.remove(notice.id);
     }
   }
 
-  Future<void> _applyBookmark(int id, bool saved) async {
+  Future<void> _applyBookmark(
+    int id,
+    bool saved, {
+    bool broadcast = false,
+  }) async {
     if (isClosed) return;
     _academicCursor?.updateBuffered(id, (n) => n.copyWith(isBookmarked: saved));
     for (final tab in const [V5List.feed, V5List.written]) {
       _requests[tab]?.bookmarks[id] = saved;
       _update(tab, id, (n) => n.copyWith(isBookmarked: saved));
     }
-    if (saved || state.bookmarks.isLoading) {
-      // Insertion position depends on the server's recent ordering.
-      if (state.bookmarks != const NoticeListState.initial()) {
-        await load(V5List.bookmarks);
-      }
-    } else {
+    if (!saved) {
       _update(V5List.bookmarks, id, (_) => null);
+    }
+    if (broadcast) notifyBookmark(id, saved, source: this);
+
+    final bookmarks = state.bookmarks;
+    // Reload for server ordering, an outdated request, or unseen bookmarks.
+    if (bookmarks != const NoticeListState.initial() &&
+        (saved ||
+            bookmarks.isLoading ||
+            (bookmarks.notices.isEmpty && bookmarks.total > 0))) {
+      await load(V5List.bookmarks);
     }
   }
 
@@ -309,7 +317,6 @@ class V5FeedCubit extends Cubit<V5FeedState> {
           ? NoticeListState.loading(notices: items, total: total)
           : NoticeListState.loaded(notices: items, total: total),
     );
-    if (items.isEmpty && total > 0) load(tab);
   }
 }
 

@@ -86,6 +86,7 @@ class NoticeEntity {
     summary: null,
   );
   factory NoticeEntity.mock({
+    int id = 0,
     DateTime? deadline,
     required DateTime createdAt,
     List<String> tags = const [],
@@ -98,7 +99,7 @@ class NoticeEntity {
     bool isReminded = false,
     NoticeCategory category = NoticeCategory.etc,
   }) => NoticeEntity(
-    id: 0,
+    id: id,
     views: 0,
     langs: [Language.ko],
     deadline: deadline,
