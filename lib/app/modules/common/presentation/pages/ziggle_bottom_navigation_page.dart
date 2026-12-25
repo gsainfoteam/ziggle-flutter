@@ -76,10 +76,15 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
   }
 
   Future<void> _maybeShowV5ExperiencePrompt() async {
-    if (_v5PromptChecked || !mounted) return;
+    if (!mounted || _promptOpen || !_isCurrentRoute) return;
+    final checkExperience = !_v5PromptChecked;
     _v5PromptChecked = true;
 
-    if (await _maybeShowRevertSurvey() || !mounted) return;
+    if (await _maybeShowRevertSurvey() || !checkExperience || !mounted) return;
+    if (_promptOpen || !_isCurrentRoute) {
+      _v5PromptChecked = false;
+      return;
+    }
 
     final settings = sl.maybeGet<HiveSettingRepository>();
     if (settings == null || settings.v5PromptShown) return;
@@ -88,8 +93,6 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
       unawaited(_markV5PromptShown(settings));
       return;
     }
-
-    if (_promptOpen || !_isCurrentRoute) return;
 
     _promptOpen = true;
     unawaited(_markV5PromptShown(settings));
@@ -114,7 +117,7 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
   void didPopNext() {
     AnalyticsRepository.pageView(_currentEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_maybeShowRevertSurvey());
+      unawaited(_maybeShowV5ExperiencePrompt());
     });
   }
 

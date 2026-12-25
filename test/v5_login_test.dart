@@ -29,6 +29,7 @@ class _FakeVideoPlayerPlatform extends VideoPlayerPlatform
   int _nextId = 1;
   final calls = <String>[];
   final controllers = <int, StreamController<VideoEvent>>{};
+  Completer<void>? initializationGate;
   bool looping = false;
   double volume = 1.0;
   bool mixWithOthers = false;
@@ -45,7 +46,8 @@ class _FakeVideoPlayerPlatform extends VideoPlayerPlatform
     late final StreamController<VideoEvent> stream;
     stream = StreamController<VideoEvent>.broadcast(
       onListen: () {
-        scheduleMicrotask(() {
+        scheduleMicrotask(() async {
+          if (initializationGate case final gate?) await gate.future;
           if (!stream.isClosed) {
             stream.add(
               VideoEvent(
@@ -227,6 +229,42 @@ void main() {
       expect(fakeVideo.calls, contains('dispose'));
     },
   );
+
+  for (final state in [AppLifecycleState.hidden, AppLifecycleState.paused]) {
+    testWidgets(
+      'V5LoginPage defers playback when $state during initialization',
+      (tester) async {
+        final binding = tester.binding;
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        addTearDown(() {
+          binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        });
+        final gate = fakeVideo.initializationGate = Completer<void>();
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: BlocProvider<AuthBloc>.value(
+              value: authBloc,
+              child: const MaterialApp(home: V5LoginPage()),
+            ),
+          ),
+        );
+        expect(fakeVideo.controllers, hasLength(1));
+        binding.handleAppLifecycleStateChanged(state);
+        gate.complete();
+        await tester.pump();
+
+        expect(fakeVideo.looping, isTrue);
+        expect(fakeVideo.volume, 0.0);
+        expect(fakeVideo.calls, isNot(contains('play')));
+
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(fakeVideo.calls.where((call) => call == 'play'), hasLength(1));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets('AppRouter selects V5LoginPage in v5 mode and LoginPage in classic mode', (
     tester,

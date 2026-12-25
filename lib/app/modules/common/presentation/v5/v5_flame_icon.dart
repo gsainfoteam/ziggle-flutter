@@ -12,10 +12,18 @@ import 'v5_lottie.dart';
 /// Plays `flame.lottie` once when [active] transitions `false -> true`, then
 /// settles on the static `flame_on.svg`. Turning off cancels immediately.
 class V5FlameIcon extends StatefulWidget {
-  const V5FlameIcon({super.key, required this.active, required this.size});
+  const V5FlameIcon({
+    super.key,
+    required this.active,
+    required this.size,
+    this.loadComposition,
+  });
 
   final bool active;
   final double size;
+
+  /// Overrides the shared asset loader for this icon.
+  final Future<LottieComposition> Function()? loadComposition;
 
   /// `flame.lottie` frames the final flame silhouette at 44.96%×57.33% of its
   /// 432×432 canvas (leaving headroom for rising cinders), whereas the static
@@ -29,21 +37,19 @@ class V5FlameIcon extends StatefulWidget {
 
 class _V5FlameIconState extends State<V5FlameIcon>
     with SingleTickerProviderStateMixin {
-  static const _fallbackDuration = Duration(milliseconds: 700);
   static LottieComposition? _cached;
   static Future<LottieComposition>? _loading;
 
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: _cached?.duration ?? _fallbackDuration,
-  )..addStatusListener(_onStatus);
+  late final AnimationController _controller = AnimationController(vsync: this)
+    ..addStatusListener(_onStatus);
 
-  LottieComposition? _composition = _cached;
-  bool _playing = false;
+  LottieComposition? _composition;
+  bool _activationRequested = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.loadComposition == null) _composition = _cached;
     if (_composition == null) {
       unawaited(_warmUp());
     }
@@ -51,22 +57,39 @@ class _V5FlameIconState extends State<V5FlameIcon>
 
   Future<void> _warmUp() async {
     try {
-      final composition = await (_loading ??= AssetLottie(
+      final composition =
+          await (widget.loadComposition?.call() ?? (_loading ??= _loadAsset()));
+      if (!mounted) return;
+      setState(() {
+        _composition = composition;
+        if (_activationRequested) _play(composition);
+      });
+    } catch (_) {
+      // Keep the static SVG if the animation cannot be loaded.
+    }
+  }
+
+  static Future<LottieComposition> _loadAsset() async {
+    try {
+      return _cached = await AssetLottie(
         Assets.lotties.flame,
         decoder: decodeDotLottie,
-      ).load());
-      _cached = composition;
-      if (!mounted) return;
-      _controller.duration = composition.duration;
-      setState(() => _composition = composition);
-    } catch (_) {
+      ).load();
+    } finally {
       _loading = null;
     }
   }
 
+  void _play(LottieComposition composition) {
+    _controller.duration = composition.duration;
+    _controller.forward(from: 0);
+  }
+
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _playing && mounted) {
-      setState(() => _playing = false);
+    if (status == AnimationStatus.completed &&
+        _activationRequested &&
+        mounted) {
+      setState(() => _activationRequested = false);
     }
   }
 
@@ -74,11 +97,10 @@ class _V5FlameIconState extends State<V5FlameIcon>
   void didUpdateWidget(covariant V5FlameIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.active && widget.active) {
-      _controller.duration = _composition?.duration ?? _fallbackDuration;
-      _playing = true;
-      _controller.forward(from: 0);
+      _activationRequested = true;
+      if (_composition case final composition?) _play(composition);
     } else if (oldWidget.active && !widget.active) {
-      _playing = false;
+      _activationRequested = false;
       _controller.stop();
       _controller.value = 0;
     }
@@ -96,7 +118,7 @@ class _V5FlameIconState extends State<V5FlameIcon>
     final composition = _composition;
     return SizedBox.square(
       dimension: size,
-      child: _playing && composition != null
+      child: _activationRequested && composition != null
           ? OverflowBox(
               maxWidth: size * V5FlameIcon.lottieScale,
               maxHeight: size * V5FlameIcon.lottieScale,

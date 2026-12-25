@@ -116,7 +116,9 @@ Future<void> showV5FeedbackSurveySheet(
       ),
     );
     if (entry == V5SurveyEntry.banner && repo != null) {
-      await repo.recordBannerDismissed(survey);
+      try {
+        await repo.recordBannerDismissed(survey);
+      } catch (_) {}
     }
   }
 }
@@ -132,7 +134,7 @@ Future<void> showV5RevertSurveySheet(
   final v5Days = repo?.v5Days() ?? 0;
 
   if (repo != null) {
-    unawaited(repo.markRevertShown());
+    unawaited(repo.markRevertShown().catchError((_) {}));
   }
 
   final session = V5SurveySession(
@@ -425,7 +427,7 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
 
     final repo = sl.maybeGet<V5SurveyRepository>();
     if (repo != null) {
-      unawaited(repo.recordSurveyCompleted(widget.survey));
+      unawaited(repo.recordSurveyCompleted(widget.survey).catchError((_) {}));
     }
 
     if (mounted) {
@@ -726,7 +728,9 @@ class _V5RevertSurveySheetState extends State<V5RevertSurveySheet> {
 
     final repo = sl.maybeGet<V5SurveyRepository>();
     if (repo != null) {
-      unawaited(repo.recordSurveyCompleted(V5SurveyType.revert));
+      unawaited(
+        repo.recordSurveyCompleted(V5SurveyType.revert).catchError((_) {}),
+      );
     }
 
     if (mounted) {

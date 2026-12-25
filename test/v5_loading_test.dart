@@ -13,6 +13,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/notices/data/models/author_model.dart';
 import 'package:ziggle/app/modules/notices/data/models/notice_model.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/tag_entity.dart';
@@ -70,7 +71,52 @@ void main() {
     expect(composition!.duration.inMilliseconds, greaterThan(0));
   });
 
-  testWidgets('feed and search show skeletons on initial load without CircularProgressIndicator', (
+  testWidgets('loading button keeps one accessible label and disables tap', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+
+    Future<void> pumpButton({required bool loading}) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: V5Button(label: '발행', loading: loading, onPressed: () {}),
+        ),
+      ),
+    );
+
+    final button = find.bySemanticsLabel(RegExp('발행'));
+    await pumpButton(loading: false);
+    expect(button, findsOneWidget);
+    expect(
+      tester.getSemantics(button),
+      containsSemantics(
+        label: '발행',
+        isButton: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
+    );
+
+    await pumpButton(loading: true);
+    expect(button, findsOneWidget);
+    expect(
+      tester.getSemantics(button),
+      containsSemantics(
+        label: '발행',
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        hasTapAction: false,
+      ),
+    );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('feed and search skeletons keep results scrollable', (
     tester,
   ) async {
     final repo = _SlowRepo();
@@ -96,14 +142,39 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
     await tester.pumpWidget(
-      TranslationProvider(child: const MaterialApp(home: V5SearchPage())),
+      TranslationProvider(
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: const V5SearchPage(),
+        ),
+      ),
     );
     await tester.enterText(find.byType(TextField), '모집');
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(V5SearchSkeleton), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
-    repo.noticesCompleter.complete(NoticeListEntity(total: 0, list: const []));
+    final primary = PrimaryScrollController.of(
+      tester.element(find.byType(V5SearchSkeleton)),
+    );
+    final notices = List.generate(
+      15,
+      (i) => NoticeEntity.mock(
+        id: i,
+        createdAt: DateTime.now(),
+        title: 'Notice $i',
+        content: 'Body',
+      ),
+    );
+    repo.noticesCompleter.complete(
+      NoticeListEntity(total: notices.length, list: notices),
+    );
+    await tester.pump();
+    expect(find.byType(V5SearchSkeleton), findsOneWidget);
+    expect(find.text('Notice 0'), findsOneWidget);
+    expect(primary.positions, hasLength(1));
+    primary.jumpTo(40);
+    expect(tester.takeException(), isNull);
     await tester.pumpAndSettle();
   });
 

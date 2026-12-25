@@ -45,9 +45,8 @@ class V5Toast extends StatelessWidget {
   static void dismiss() {
     final entry = _activeEntry;
     _activeEntry = null;
-    if (entry != null && entry.mounted) {
-      entry.remove();
-    }
+    entry?.remove();
+    entry?.dispose();
   }
 
   static void show(
@@ -74,13 +73,12 @@ class V5Toast extends StatelessWidget {
         type: type,
         bottomOffset: bottomOffset,
         onDismissed: () {
-          if (_activeEntry == entry) _activeEntry = null;
-          if (entry.mounted) entry.remove();
+          if (_activeEntry == entry) dismiss();
         },
       ),
     );
-    _activeEntry = entry;
     overlay.insert(entry);
+    _activeEntry = entry;
   }
 
   @override
@@ -190,7 +188,11 @@ class _V5ToastOverlayState extends State<_V5ToastOverlay>
           opacity: _opacity,
           child: SlideTransition(
             position: _slide,
-            child: V5Toast(message: widget.message, type: widget.type),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: V5Toast(message: widget.message, type: widget.type),
+            ),
           ),
         ),
       ),

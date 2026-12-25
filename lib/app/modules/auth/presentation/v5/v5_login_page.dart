@@ -31,13 +31,18 @@ class _V5LoginPageState extends State<V5LoginPage> with WidgetsBindingObserver {
   static const _videoOverlapBehindPanel = 56.0;
 
   late final VideoPlayerController _controller;
+  late bool _backgrounded;
   bool _initialized = false;
   bool _disposed = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    final binding = WidgetsBinding.instance;
+    _backgrounded =
+        binding.lifecycleState == AppLifecycleState.paused ||
+        binding.lifecycleState == AppLifecycleState.hidden;
+    binding.addObserver(this);
     _controller =
         widget.controllerBuilder?.call() ??
         VideoPlayerController.asset(
@@ -52,24 +57,30 @@ class _V5LoginPageState extends State<V5LoginPage> with WidgetsBindingObserver {
       await _controller.initialize();
       if (!mounted || _disposed) return;
       await _controller.setLooping(true);
+      if (!mounted || _disposed) return;
       await _controller.setVolume(0);
-      await _controller.play();
       if (!mounted || _disposed) return;
       setState(() => _initialized = true);
+      if (!_backgrounded) await _controller.play();
     } catch (_) {
       // Keep the white fallback surface if video initialization fails.
+      if (mounted && !_disposed && _initialized) {
+        setState(() => _initialized = false);
+      }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_initialized || _disposed) return;
     if (state == AppLifecycleState.resumed) {
-      unawaited(_controller.play());
-    } else if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        _controller.value.isPlaying) {
-      unawaited(_controller.pause());
+      _backgrounded = false;
+      if (_initialized && !_disposed) unawaited(_controller.play());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgrounded = true;
+      if (_initialized && !_disposed && _controller.value.isPlaying) {
+        unawaited(_controller.pause());
+      }
     }
   }
 

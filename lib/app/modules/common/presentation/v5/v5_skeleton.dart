@@ -216,6 +216,7 @@ class V5SearchSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => V5Shimmer(
     child: ListView.builder(
+      primary: false,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: 4),
       itemCount: 6,

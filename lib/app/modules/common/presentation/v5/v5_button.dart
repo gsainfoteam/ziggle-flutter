@@ -36,6 +36,7 @@ class V5Button extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const white = Color(0xffffffff);
+    final action = loading ? null : onPressed;
     final small = size == V5ButtonSize.small;
     final disabled = onPressed == null && !loading;
     final outline = style == V5ButtonStyle.outline;
@@ -48,9 +49,12 @@ class V5Button extends StatelessWidget {
       height: size.height,
       child: Semantics(
         button: true,
-        enabled: onPressed != null && !loading,
+        enabled: action != null,
+        label: label,
+        onTap: action,
+        excludeSemantics: true,
         child: ZigglePressable(
-          onPressed: loading ? null : onPressed,
+          onPressed: action,
           behavior: HitTestBehavior.opaque,
           haptic: false,
           decoration: BoxDecoration(

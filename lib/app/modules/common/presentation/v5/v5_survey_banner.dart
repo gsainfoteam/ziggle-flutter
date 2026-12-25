@@ -83,7 +83,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
                   showCount: showCount,
                 ),
               );
-              unawaited(repo.recordBannerDismissed(survey));
+              unawaited(repo.recordBannerDismissed(survey).catchError((_) {}));
             },
           ),
         );

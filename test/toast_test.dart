@@ -60,6 +60,7 @@ void main() {
   testWidgets(
     'v5 mode renders Figma V5Toast pill, supports success/error, hides 401, and auto-dismisses after 2s',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       sl.registerSingleton<HiveSettingRepository>(_V5Settings());
       addTearDown(() async {
         V5Toast.dismiss();
@@ -110,6 +111,10 @@ void main() {
       expect(find.byType(V5Toast), findsOneWidget);
       expect(tester.widget<V5Toast>(find.byType(V5Toast)).type, ToastType.success);
       expect(find.text('복사가 완료되었습니다.'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('복사가 완료되었습니다.')),
+        containsSemantics(label: '복사가 완료되었습니다.', isLiveRegion: true),
+      );
 
       await tester.pump(V5Toast.displayDuration);
       await tester.pumpAndSettle();
@@ -120,8 +125,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(V5Toast), findsOneWidget);
       expect(tester.widget<V5Toast>(find.byType(V5Toast)).type, ToastType.error);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('오류가 발생했어요.')),
+        containsSemantics(label: '오류가 발생했어요.', isLiveRegion: true),
+      );
+      semantics.dispose();
     },
   );
+
+  testWidgets('V5Toast can be dismissed or replaced before its first frame', (
+    tester,
+  ) async {
+    addTearDown(V5Toast.dismiss);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('host'))),
+    );
+    final context = tester.element(find.text('host'));
+
+    V5Toast.show(context, message: 'dismissed');
+    V5Toast.dismiss();
+    V5Toast.dismiss();
+    await tester.pump();
+    expect(find.byType(V5Toast), findsNothing);
+
+    V5Toast.show(context, message: 'replaced');
+    V5Toast.show(context, message: 'latest');
+    await tester.pumpAndSettle();
+    expect(find.byType(V5Toast), findsOneWidget);
+    expect(find.text('latest'), findsOneWidget);
+    expect(find.text('replaced'), findsNothing);
+  });
 
   testWidgets('V5Toast lifts above tab bar inside V5ToastTabBarScope', (
     tester,

@@ -479,4 +479,35 @@ void main() {
       expect(prompt.previewBody, isNotEmpty);
     }
   });
+
+  testWidgets('shows the experience prompt after an initial cover closes', (
+    tester,
+  ) async {
+    final router = _ShellRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: BlocProvider<UserBloc>.value(
+          value: user,
+          child: MaterialApp.router(
+            routerConfig: router.config(
+              deepLinkBuilder: (_) => const DeepLink([
+                ZiggleBottomNavigationRoute(),
+                PageRouteInfo('CoverRoute'),
+              ]),
+              navigatorObservers: () => [AutoRouteObserver()],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(V5ExperienceSheet), findsNothing);
+    expect(settings.setV5PromptShownCalls, 0);
+
+    await router.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byType(V5ExperienceSheet), findsOneWidget);
+    expect(settings.setV5PromptShownCalls, 1);
+  });
 }

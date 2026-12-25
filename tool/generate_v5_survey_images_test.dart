@@ -72,8 +72,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const logicalWidth = 393.0;
-  const logicalHeight = 735.3;
   const pixelRatio = 465.0 / logicalWidth;
+  const logicalHeight = 870.0 / pixelRatio;
 
   final outDir = Directory('assets/images/v5_survey');
   final now = DateTime.now();
