@@ -31,6 +31,7 @@ abstract final class UiMode {
     UiModeChangeSource source = UiModeChangeSource.profile,
   }) async {
     if (enabled == useV5) return;
+    final root = context.router.root;
     try {
       await sl<HiveSettingRepository>().setUseV5(enabled);
     } catch (_) {
@@ -52,11 +53,8 @@ abstract final class UiMode {
     } else if (source == UiModeChangeSource.profile) {
       survey?.scheduleRevertPromptIfNeeded();
     }
-    if (!context.mounted) return;
-    final root = context.router.root;
     if (enabled && root is AppRouter) {
       await V5SplashPage.preload();
-      if (!context.mounted) return;
       root.replayV5Splash();
       return;
     }
