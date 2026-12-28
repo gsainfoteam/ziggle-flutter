@@ -13,6 +13,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/draft_save_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
+import 'package:ziggle/gen/strings.g.dart';
 
 part 'notice_write_bloc.freezed.dart';
 
@@ -213,8 +214,22 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           .lastOrNull;
       // Posted additions can't be changed, so a revised text is not sent again.
       final unsent = postedKorean == null ? additional : '';
-      if (postedKorean != null && postedKorean.content != additional) {
+      final koreanMismatch =
+          postedKorean != null && postedKorean.content != additional;
+      if (koreanMismatch) {
         keptPosted = true;
+      }
+      final english = draft.additionalContent[Language.en] ?? '';
+      final postedEnglish = postedKorean == null
+          ? null
+          : posted.firstWhereOrNull(
+              (entry) =>
+                  entry.id == postedKorean.id && entry.lang == Language.en,
+            );
+      if (koreanMismatch && english.isNotEmpty && postedEnglish == null) {
+        throw _PublishMessageException(
+          t.notice.write.result.additionalKoreanPosted,
+        );
       }
       final deadline = draft.deadline ?? notice.currentDeadline;
       final deadlineChanged =
@@ -231,12 +246,11 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
         contentId ??= added.lastContentId;
       }
 
-      final english = draft.additionalContent[Language.en] ?? '';
       if (contentId != null && english.isNotEmpty) {
-        final postedEnglish = posted.firstWhereOrNull(
+        final existingEnglish = posted.firstWhereOrNull(
           (entry) => entry.id == contentId && entry.lang == Language.en,
         );
-        if (postedEnglish == null) {
+        if (existingEnglish == null) {
           await _repository.writeForeign(
             id: id,
             contentId: contentId,
@@ -244,7 +258,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
             deadline: deadline,
             lang: Language.en,
           );
-        } else if (postedEnglish.content != english) {
+        } else if (existingEnglish.content != english) {
           keptPosted = true;
         }
       }
@@ -269,6 +283,14 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
 extension on NoticeEntity {
   bool get hasEnglish =>
       langs.contains(Language.en) || contents.containsKey(Language.en);
+}
+
+class _PublishMessageException implements Exception {
+  const _PublishMessageException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// What the author should know after a publish that still went through.

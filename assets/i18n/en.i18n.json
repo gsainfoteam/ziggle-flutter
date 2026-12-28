@@ -387,7 +387,8 @@
       "result": {
         "englishMissing": "Your Korean notice is published. Add the English version again from Edit.",
         "postedKept": "Your changes are published. English text or updates posted earlier can’t be changed and were left as they were.",
-        "refreshFailed": "Your changes are published. Reopen the notice to see them."
+        "refreshFailed": "Your changes are published. Reopen the notice to see them.",
+        "additionalKoreanPosted": "The Korean update is already published. Add the English version from Edit to match what was published."
       },
       "title": "Write Notice",
       "pop": {

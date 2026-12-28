@@ -10,6 +10,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/draft_save_repository.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/gen/strings.g.dart';
 
 /// Keeps one notice the way ziggle-be does, so a test can look at what ended
 /// up posted instead of at the calls that led there.
@@ -232,21 +233,49 @@ void main() {
     });
   }
 
-  test('a revised additional notice is not posted next to the first', () async {
-    final server = _Server(bilingual: true)..failing.add('additionalEnglish');
-    final original = server.notice;
-    NoticeWriteDraftEntity draft(String korean) => NoticeWriteDraftEntity(
-      additionalContent: {Language.ko: korean, Language.en: 'Update'},
-    );
-    start(server);
-    await publish(original, draft('추가'));
-    expect(failed(), isTrue);
+  test(
+    'changing Korean (and English) additional notice on retry blocks mismatched English and stays on edit with guidance',
+    () async {
+      await LocaleSettings.setLocale(AppLocale.ko);
+      addTearDown(() => LocaleSettings.setLocale(AppLocale.en));
+      final server = _Server(bilingual: true)..failing.add('additionalEnglish');
+      final original = server.notice;
+      NoticeWriteDraftEntity draft(String korean, String english) =>
+          NoticeWriteDraftEntity(
+            additionalContent: {Language.ko: korean, Language.en: english},
+          );
+      start(server);
+      await publish(original, draft('월요일에 진행합니다', 'Monday'));
+      expect(failed(), isTrue);
+      expect(server.additions, ['2 ko 월요일에 진행합니다']);
 
-    server.failing.clear();
-    await publish(original, draft('고친 추가'));
-    expect(done(), isTrue);
-    expect(issue(), NoticePublishIssue.postedKept);
-    expect(server.additions, ['2 ko 추가', '2 en Update']);
+      // Revising Korean and English after Korean was already posted must NOT
+      // post mismatched English or create a second Korean addition.
+      server.failing.clear();
+      await publish(original, draft('화요일에 진행합니다', 'Tuesday'));
+      expect(failed(), isTrue);
+      expect(done(), isFalse);
+      expect(
+        bloc.state.mapOrNull(error: (s) => s.error),
+        t.notice.write.result.additionalKoreanPosted,
+      );
+      expect(server.additions, ['2 ko 월요일에 진행합니다']);
+
+      // Re-aligning Korean with the posted content allows posting the matching English.
+      await publish(original, draft('월요일에 진행합니다', 'Monday'));
+      expect(done(), isTrue);
+      expect(issue(), isNull);
+      expect(server.additions, ['2 ko 월요일에 진행합니다', '2 en Monday']);
+    },
+  );
+
+  test('all four locales define notice.write.result.additionalKoreanPosted', () async {
+    for (final locale in AppLocale.values) {
+      expect(
+        (await locale.build()).notice.write.result.additionalKoreanPosted,
+        isNotEmpty,
+      );
+    }
   });
 
   test('the author is told when posted English can no longer change', () async {
