@@ -208,7 +208,7 @@ void main() {
     expect(server.additions, ['2 ko 연장', '2 en Extended']);
   });
 
-  for (final lost in ['english', 'additional', 'additionalEnglish']) {
+  for (final lost in ['english', 'additionalEnglish']) {
     test('nothing is posted twice when the $lost response is lost', () async {
       final bilingual = lost == 'additionalEnglish';
       final server = _Server(bilingual: bilingual)..losingResponse.add(lost);
@@ -232,6 +232,27 @@ void main() {
       expect(server.additions, ['2 ko 추가', if (bilingual) '2 en Update']);
     });
   }
+
+  test(
+    'when the additional response is lost without a recorded id, retry fails as a conflict instead of adopting or reposting',
+    () async {
+      final server = _Server()..losingResponse.add('additional');
+      final original = server.notice;
+      const draft = NoticeWriteDraftEntity(
+        additionalContent: {Language.ko: '추가'},
+      );
+      start(server);
+      await publish(original, draft);
+      expect(failed(), isTrue);
+      expect(server.additions, ['2 ko 추가']);
+
+      server.losingResponse.clear();
+      await publish(original, draft);
+      expect(failed(), isTrue);
+      expect(done(), isFalse);
+      expect(server.additions, ['2 ko 추가']);
+    },
+  );
 
   test(
     'changing Korean (and English) additional notice on retry blocks mismatched English and stays on edit with guidance',
@@ -331,7 +352,7 @@ void main() {
   });
 
   test(
-    'reopening Edit after partial additional-notice publish attaches English without reposting Korean',
+    'a fresh Edit with matching Korean and English additional text posts a new id instead of reusing an existing unmatched Korean addition',
     () async {
       final server = _Server(bilingual: true)..failing.add('additionalEnglish');
       const draft = NoticeWriteDraftEntity(
@@ -342,13 +363,72 @@ void main() {
       expect(failed(), isTrue);
       expect(server.additions, ['2 ko 월요일에 진행합니다']);
 
-      // Simulate closing and reopening Edit (new NoticeWriteBloc without _editBase).
+      // Reopening Edit starts a fresh attempt without a recorded id, so it
+      // must always post a new additional-content id rather than matching text.
       server.failing.clear();
       start(server);
       await publish(server.notice, draft);
       expect(done(), isTrue);
       expect(issue(), isNull);
-      expect(server.additions, ['2 ko 월요일에 진행합니다', '2 en Monday']);
+      expect(server.additions, [
+        '2 ko 월요일에 진행합니다',
+        '3 ko 월요일에 진행합니다',
+        '3 en Monday',
+      ]);
+    },
+  );
+
+  test(
+    'retry keeps the recorded additional-content id even if another session posts a newer addition',
+    () async {
+      final server = _Server(bilingual: true)..failing.add('additionalEnglish');
+      final original = server.notice;
+      const draft = NoticeWriteDraftEntity(
+        additionalContent: {Language.ko: '내 공지', Language.en: 'My update'},
+      );
+      start(server);
+      await publish(original, draft);
+      expect(failed(), isTrue);
+      expect(server.additions, ['2 ko 내 공지']);
+
+      // Another session posts id=3 before this session retries.
+      await server.addAdditionalContent(id: original.id, content: '다른 세션 공지');
+      expect(server.additions, ['2 ko 내 공지', '3 ko 다른 세션 공지']);
+
+      server.failing.clear();
+      await publish(original, draft);
+      expect(done(), isTrue);
+      expect(issue(), isNull);
+      expect(server.additions, [
+        '2 ko 내 공지',
+        '3 ko 다른 세션 공지',
+        '2 en My update',
+      ]);
+    },
+  );
+
+  test(
+    'retry does not adopt an unrecorded id > base.lastContentId created by another session',
+    () async {
+      final server = _Server(bilingual: true)..failing.add('additional');
+      final original = server.notice;
+      const draft = NoticeWriteDraftEntity(
+        additionalContent: {Language.ko: '내 공지', Language.en: 'My update'},
+      );
+      start(server);
+      await publish(original, draft);
+      expect(failed(), isTrue);
+      expect(server.additions, isEmpty);
+
+      // Another session posts id=2 while this session never recorded an id.
+      server.failing.clear();
+      await server.addAdditionalContent(id: original.id, content: '다른 세션 공지');
+
+      await publish(original, draft);
+      expect(failed(), isTrue);
+      expect(done(), isFalse);
+      // Must NOT attach English to id=2 and must NOT repost.
+      expect(server.additions, ['2 ko 다른 세션 공지']);
     },
   );
 }

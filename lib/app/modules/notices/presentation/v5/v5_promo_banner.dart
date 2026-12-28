@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
@@ -232,10 +233,18 @@ class _V5PromoBannerState extends State<V5PromoBanner> {
         noticeId: widget.noticeId,
       ),
     );
-    final launch =
-        widget.onLaunchUrl ??
-        (url) => launchUrlString(url, mode: LaunchMode.externalApplication);
-    await launch(widget.service.url);
+    var opened = false;
+    try {
+      final launch =
+          widget.onLaunchUrl ??
+          (url) => launchUrlString(url, mode: LaunchMode.externalApplication);
+      opened = await launch(widget.service.url);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      V5Toast.show(context, message: context.t.v5.linkOpenFailed);
+    }
   }
 
   @override

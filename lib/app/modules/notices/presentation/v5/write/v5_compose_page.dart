@@ -50,6 +50,7 @@ class _V5ComposePageState extends State<V5ComposePage> {
   late final Map<Language, V5EditorData> _editors;
   late final List<File> _photos;
   late final String _initialKorean;
+  late final bool _hadDraftEnglish;
   late _English _version;
   late bool _english = widget.showEnglish;
   Timer? _koreanExpiry;
@@ -62,11 +63,18 @@ class _V5ComposePageState extends State<V5ComposePage> {
   bool get _aiDraft => _version == _English.translated;
   bool get _existingEnglish => _original?.langs.contains(Language.en) ?? false;
   bool get _koreanExpired => _original?.isPublished ?? false;
+  bool get _removingDraftEnglish =>
+      widget.editing &&
+      _hadDraftEnglish &&
+      !_hasEnglish &&
+      (_koreanExpired || _ko.valid);
   bool get _canContinue =>
       !_ai.state.isLoading &&
-      (_koreanExpired
-          ? !_existingEnglish && _hasEnglish && _en.valid
-          : _ko.valid && ((!_hasEnglish && !widget.showEnglish) || _en.valid));
+      (_removingDraftEnglish ||
+          (_koreanExpired
+              ? !_existingEnglish && _hasEnglish && _en.valid
+              : _ko.valid &&
+                    ((!_hasEnglish && !widget.showEnglish) || _en.valid)));
 
   @override
   void initState() {
@@ -95,11 +103,12 @@ class _V5ComposePageState extends State<V5ComposePage> {
         ),
     };
     _initialKorean = _ko.body.html;
+    _hadDraftEnglish =
+        draft.titles.containsKey(Language.en) ||
+        draft.bodies.containsKey(Language.en);
     _version = draft.aiTranslated
         ? _English.translated
-        : (_existingEnglish ||
-              draft.titles.containsKey(Language.en) ||
-              draft.bodies.containsKey(Language.en))
+        : (_existingEnglish || _hadDraftEnglish)
         ? _English.manual
         : _English.absent;
     final original = _original;

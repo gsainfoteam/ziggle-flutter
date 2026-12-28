@@ -197,4 +197,22 @@ void main() {
     expect(await draftRepo.getDraft(), isNull);
     await expectLater(draftRepo.saveDraft(_draft('미동의')), throwsStateError);
   });
+
+  test('publishedNoticeId round-trips through Hive draft storage', () async {
+    userRepo.subject.add(_user('user-a'));
+    await pumpEventQueue();
+    await draftRepo.saveDraft(
+      const NoticeWriteDraftEntity(
+        publishedNoticeId: 42,
+        titles: {Language.en: 'Saved English Title'},
+        bodies: {Language.en: '<p>Saved English Body</p>'},
+        aiTranslated: true,
+      ),
+    );
+    final restored = await draftRepo.getDraft();
+    expect(restored?.publishedNoticeId, 42);
+    expect(restored?.titles, {Language.en: 'Saved English Title'});
+    expect(restored?.bodies, {Language.en: '<p>Saved English Body</p>'});
+    expect(restored?.aiTranslated, isTrue);
+  });
 }

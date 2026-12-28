@@ -23,19 +23,38 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final DraftSaveRepository _draftSaveRepository;
 
   /// The notice as it was before the first attempt to publish the current edit,
-  /// kept until an attempt succeeds. Anything the server has beyond it was
-  /// posted by an earlier attempt.
+  /// kept until an attempt succeeds.
   NoticeEntity? _editBase;
+
+  /// The additional-content id explicitly returned by `addAdditionalContent`
+  /// during this edit publish attempt, kept across retries until completion.
+  int? _pendingAdditionalId;
+
+  /// Whether this edit attempt has already invoked `addAdditionalContent`
+  /// without yet completing the overall publish.
+  bool _additionalAttempted = false;
+
+  void _resetEditAttempt() {
+    _editBase = null;
+    _pendingAdditionalId = null;
+    _additionalAttempted = false;
+  }
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
     on<_Init>((event, emit) async {
-      _editBase = null;
+      _resetEditAttempt();
       try {
         final draft = await _draftSaveRepository.getDraft();
-        emit(_Draft(draft ?? NoticeWriteDraftEntity()));
+        final restored = switch (event.noticeId) {
+          null => draft?.publishedNoticeId == null ? draft : null,
+          final id => draft?.publishedNoticeId == id ? draft : null,
+        };
+        emit(_Draft(restored ?? NoticeWriteDraftEntity()));
       } catch (e) {
-        await _draftSaveRepository.deleteDraft().catchError((_) {});
+        if (event.noticeId == null) {
+          await _draftSaveRepository.deleteDraft().catchError((_) {});
+        }
         emit(
           _Error(
             NoticeWriteDraftEntity(),
@@ -110,9 +129,9 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
             deadline: draft.deadline,
             group: draft.group,
           );
-          // The notice is public now. Whatever happens next, the draft must not
-          // be published a second time.
-          await _draftSaveRepository.deleteDraft().catchError((_) {});
+          // The Korean notice is public now (= publish success). Never keep
+          // the Korean draft, but if English fails, preserve the unsent
+          // English linked to `notice.id` so Edit ("Add English") can restore it.
           NoticePublishIssue? issue;
           if (draft.bodies.containsKey(Language.en)) {
             try {
@@ -124,9 +143,26 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
                 lang: Language.en,
                 deadline: draft.deadline,
               );
+              await _draftSaveRepository.deleteDraft().catchError((_) {});
             } catch (_) {
               issue = NoticePublishIssue.englishMissing;
+              final unsentEnglish = NoticeWriteDraftEntity(
+                publishedNoticeId: notice.id,
+                titles: {
+                  if (draft.titles[Language.en] case final enTitle?)
+                    Language.en: enTitle,
+                },
+                bodies: {Language.en: draft.bodies[Language.en]!},
+                aiTranslated: draft.aiTranslated,
+              );
+              try {
+                await _draftSaveRepository.saveDraft(unsentEnglish);
+              } catch (_) {
+                await _draftSaveRepository.deleteDraft().catchError((_) {});
+              }
             }
+          } else {
+            await _draftSaveRepository.deleteDraft().catchError((_) {});
           }
           emit(_Done(draft, notice, issue: issue));
         }
@@ -206,64 +242,65 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     }
 
     if (draft.additionalContent[Language.ko] case final additional?) {
-      final posted = notice.additionalContents.where(
-        (entry) => entry.id > base.lastContentId && entry.content.isNotEmpty,
-      );
-      final postedKorean = posted
-          .where((entry) => entry.lang == Language.ko)
-          .lastOrNull;
       final english = draft.additionalContent[Language.en] ?? '';
-      // When Edit is reopened after a partial publish (Korean posted, English
-      // missing), reuse the matching posted Korean addition so English attaches
-      // to it instead of posting a duplicate Korean addition.
-      final existingUnmatchedKorean =
-          postedKorean == null &&
-              additional.trim().isNotEmpty &&
-              english.isNotEmpty
-          ? notice.additionalContents.lastWhereOrNull(
-              (entry) =>
-                  entry.lang == Language.ko &&
-                  entry.content.trim() == additional.trim() &&
-                  !notice.additionalContents.any(
-                    (other) =>
-                        other.id == entry.id &&
-                        other.lang == Language.en &&
-                        other.content.isNotEmpty,
-                  ),
-            )
-          : null;
-      final matchedKorean = postedKorean ?? existingUnmatchedKorean;
-      // Posted additions can't be changed, so a revised text is not sent again.
-      final unsent = matchedKorean == null ? additional : '';
-      final koreanMismatch =
-          postedKorean != null && postedKorean.content != additional;
-      if (koreanMismatch) {
-        keptPosted = true;
-      }
-      final postedEnglish = postedKorean == null
-          ? null
-          : posted.firstWhereOrNull(
-              (entry) =>
-                  entry.id == postedKorean.id && entry.lang == Language.en,
-            );
-      if (koreanMismatch && english.isNotEmpty && postedEnglish == null) {
-        throw _PublishMessageException(
-          t.notice.write.result.additionalKoreanPosted,
-        );
-      }
       final deadline = draft.deadline ?? notice.currentDeadline;
       final deadlineChanged =
           deadline != null &&
           notice.currentDeadline?.isAtSameMomentAs(deadline) != true;
 
-      var contentId = matchedKorean?.id;
-      if (unsent.isNotEmpty || deadlineChanged) {
-        final added = await _repository.addAdditionalContent(
-          id: id,
-          content: unsent,
-          deadline: deadline,
+      var contentId = _pendingAdditionalId;
+      if (contentId == null) {
+        final hasUnrecordedAddition =
+            _additionalAttempted &&
+            additional.isNotEmpty &&
+            notice.additionalContents.any(
+              (entry) =>
+                  entry.id > base.lastContentId && entry.content.isNotEmpty,
+            );
+        if (hasUnrecordedAddition) {
+          throw _PublishMessageException(t.v5.saveFailed);
+        }
+        if (additional.isNotEmpty || deadlineChanged) {
+          if (additional.isNotEmpty) _additionalAttempted = true;
+          final added = await _repository.addAdditionalContent(
+            id: id,
+            content: additional,
+            deadline: deadline,
+          );
+          if (additional.isNotEmpty) {
+            contentId = _pendingAdditionalId = added.lastContentId;
+          }
+        }
+      } else {
+        final postedKorean = notice.additionalContents.firstWhereOrNull(
+          (entry) =>
+              entry.id == contentId &&
+              entry.lang == Language.ko &&
+              entry.content.isNotEmpty,
         );
-        contentId ??= added.lastContentId;
+        final postedEnglish = notice.additionalContents.firstWhereOrNull(
+          (entry) =>
+              entry.id == contentId &&
+              entry.lang == Language.en &&
+              entry.content.isNotEmpty,
+        );
+        final koreanMismatch =
+            postedKorean != null && postedKorean.content != additional;
+        if (koreanMismatch) {
+          if (english.isNotEmpty && postedEnglish == null) {
+            throw _PublishMessageException(
+              t.notice.write.result.additionalKoreanPosted,
+            );
+          }
+          keptPosted = true;
+        }
+        if (deadlineChanged) {
+          await _repository.addAdditionalContent(
+            id: id,
+            content: '',
+            deadline: deadline,
+          );
+        }
       }
 
       if (contentId != null && english.isNotEmpty) {
@@ -288,7 +325,16 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     }
 
     // Everything is posted. Failing to read it back is not a failed publish.
-    _editBase = null;
+    _resetEditAttempt();
+    if (draft.publishedNoticeId == id ||
+        (english != null && !base.hasEnglish)) {
+      try {
+        final saved = await _draftSaveRepository.getDraft();
+        if (saved?.publishedNoticeId == id) {
+          await _draftSaveRepository.deleteDraft();
+        }
+      } catch (_) {}
+    }
     final issue = keptPosted ? NoticePublishIssue.postedKept : null;
     try {
       final refreshed = await _repository.getNotice(id, getAllLanguages: true);
@@ -330,7 +376,7 @@ enum NoticePublishIssue {
 
 @freezed
 class NoticeWriteEvent with _$NoticeWriteEvent {
-  const factory NoticeWriteEvent.init() = _Init;
+  const factory NoticeWriteEvent.init({int? noticeId}) = _Init;
   const factory NoticeWriteEvent.replaceDraft(NoticeWriteDraftEntity draft) =
       _ReplaceDraft;
   const factory NoticeWriteEvent.setTitle(

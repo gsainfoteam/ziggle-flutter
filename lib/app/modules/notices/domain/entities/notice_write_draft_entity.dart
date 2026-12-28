@@ -21,6 +21,7 @@ sealed class NoticeWriteDraftEntity with _$NoticeWriteDraftEntity {
     DateTime? deadline,
     NoticeGroupEntity? group,
     @Default({}) Map<Language, String> additionalContent,
+    int? publishedNoticeId,
   }) = _NoticeWriteDraftEntity;
 
   bool get isValid =>

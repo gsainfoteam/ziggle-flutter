@@ -1039,30 +1039,56 @@ void main() {
       'en 42 English title <p>English body</p>',
     ];
 
-    test('publishing succeeds and forgets the draft', () async {
-      repo
-        ..saved = bilingual
-        ..failWriteForeignOnce = true;
-      final bloc = NoticeWriteBloc(repo, repo)
-        ..add(const NoticeWriteEvent.init())
-        ..add(const NoticeWriteEvent.publish());
-      await pumpEventQueue();
-      addTearDown(bloc.close);
+    test(
+      'publishing succeeds, keeps unsent English linked to the published notice, hides it from new compose, and restores it in Edit',
+      () async {
+        repo
+          ..saved = bilingual
+          ..failWriteForeignOnce = true;
+        final bloc = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init())
+          ..add(const NoticeWriteEvent.publish());
+        await pumpEventQueue();
+        addTearDown(bloc.close);
 
-      expect(
-        bloc.state.mapOrNull(done: (state) => state.issue),
-        NoticePublishIssue.englishMissing,
-      );
-      expect(repo.requests, requests);
-      expect(repo.saved, isNull);
+        expect(
+          bloc.state.mapOrNull(done: (state) => state.issue),
+          NoticePublishIssue.englishMissing,
+        );
+        expect(repo.requests, requests);
+        // Saved draft keeps ONLY the unsent English linked to notice 42 (no Korean).
+        expect(repo.saved?.publishedNoticeId, 42);
+        expect(repo.saved?.titles, {Language.en: 'English title'});
+        expect(repo.saved?.bodies, {Language.en: '<p>English body</p>'});
 
-      // Reopening the composer starts empty, so nothing is published twice.
-      final reopened = NoticeWriteBloc(repo, repo)
-        ..add(const NoticeWriteEvent.init());
-      await pumpEventQueue();
-      addTearDown(reopened.close);
-      expect(reopened.state.draft.hasContents, isFalse);
-    });
+        // Reopening a new composer starts empty, so Korean is never published twice.
+        final reopened = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init());
+        await pumpEventQueue();
+        addTearDown(reopened.close);
+        expect(reopened.state.draft.hasContents, isFalse);
+
+        // Opening Edit for another notice starts empty.
+        final otherEdit = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init(noticeId: 99));
+        await pumpEventQueue();
+        addTearDown(otherEdit.close);
+        expect(otherEdit.state.draft.hasContents, isFalse);
+
+        // Opening Edit for notice 42 restores the unsent English draft and clears it after publish.
+        final sameEdit = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init(noticeId: 42));
+        await pumpEventQueue();
+        addTearDown(sameEdit.close);
+        expect(sameEdit.state.draft.titles, {Language.en: 'English title'});
+        expect(sameEdit.state.draft.bodies, {Language.en: '<p>English body</p>'});
+
+        sameEdit.add(NoticeWriteEvent.publish(repo.notice));
+        await pumpEventQueue();
+        expect(sameEdit.state.mapOrNull(done: (_) => true), isTrue);
+        expect(repo.saved, isNull);
+      },
+    );
 
     test('a failed Korean part keeps the draft and reports an error', () async {
       repo
@@ -1333,6 +1359,84 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(retryFinder, findsNothing);
       expect(noticeBloc.state.isFull, isTrue);
+    },
+  );
+
+  testWidgets(
+    'removing an existing English draft in edit mode enables Done and persists the removal',
+    (tester) async {
+      for (final expired in [false, true]) {
+        repo.notice = repo.notice.copyWith(
+          publishedAt: expired
+              ? DateTime.now().subtract(const Duration(minutes: 5))
+              : DateTime.now().add(const Duration(minutes: 10)),
+        );
+        repo.saved = const NoticeWriteDraftModel(
+          publishedNoticeId: 42,
+          titles: {Language.en: 'Draft EN title'},
+          bodies: {Language.en: '<p>Draft EN body</p>'},
+        );
+        await open(tester, edit: true);
+        await tap(tester, t.v5.compose.addEnglish);
+
+        expect(find.text('Draft EN title'), findsOneWidget);
+        await tap(tester, t.v5.compose.removeEnglish);
+
+        // Done must remain enabled so the user can save removing the English draft.
+        await tap(tester, t.common.done);
+        // Back on V5EditPage; reopening Add English must show empty English state.
+        await tap(tester, t.v5.compose.addEnglish);
+        expect(find.text(t.v5.compose.startAi), findsOneWidget);
+        expect(find.text('Draft EN title'), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'discarding expired Korean edit in V5EditPage also discards AI English draft while keeping additional content',
+    (tester) async {
+      repo.notice = repo.notice.copyWith(
+        content: '<p>Monday</p>',
+        publishedAt: DateTime.now().add(const Duration(milliseconds: 600)),
+      );
+      await open(tester, edit: true);
+
+      // Edit Korean body, generate AI English from it, and save to edit draft.
+      await tap(tester, '본문 수정');
+      await typeBody(tester, 'Tuesday');
+      await tap(tester, 'English');
+      await tap(tester, t.v5.compose.startAi);
+      await tester.enterText(
+        find.bySemanticsIdentifier('write.title'),
+        'English Title',
+      );
+      await tester.pump();
+      await tap(tester, t.common.done);
+
+      // Also add an independent additional notice.
+      await tap(tester, t.v5.compose.additional);
+      await tester.enterText(find.byType(TextField), '별도 추가 공지');
+      await tester.pump();
+      await tap(tester, t.common.done);
+
+      // Wait in real time for DateTime.now() to pass publishedAt, then tap Publish.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 700)),
+      );
+      await tester.pump();
+      await tap(tester, t.notice.write.publish);
+
+      // Expired dialog appears; Korean AND AI English are discarded, while
+      // the independent additional notice remains and can still be published.
+      expect(find.text(t.v5.compose.cannotEdit), findsOneWidget);
+      await tap(tester, t.v5.compose.ok);
+
+      await tap(tester, t.notice.write.publish);
+      expect(repo.requests, contains('additional 42 별도 추가 공지'));
+      expect(
+        repo.requests.where((r) => r.startsWith('en 42 ')),
+        isEmpty,
+      );
     },
   );
 }

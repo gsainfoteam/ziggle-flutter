@@ -16,6 +16,7 @@ sealed class NoticeWriteDraftModel with _$NoticeWriteDraftModel {
     NoticeType? type,
     @Default([]) List<String> tags,
     DateTime? deadline,
+    int? publishedNoticeId,
   }) = _NoticeWriteDraftModel;
 
   NoticeWriteDraftEntity toEntity() => NoticeWriteDraftEntity(
@@ -25,6 +26,7 @@ sealed class NoticeWriteDraftModel with _$NoticeWriteDraftModel {
     type: type,
     tags: tags,
     deadline: deadline,
+    publishedNoticeId: publishedNoticeId,
   );
 
   factory NoticeWriteDraftModel.fromEntity(NoticeWriteDraftEntity entity) =>
@@ -35,5 +37,6 @@ sealed class NoticeWriteDraftModel with _$NoticeWriteDraftModel {
         type: entity.type,
         tags: entity.tags,
         deadline: entity.deadline,
+        publishedNoticeId: entity.publishedNoticeId,
       );
 }

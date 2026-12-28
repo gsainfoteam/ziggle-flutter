@@ -54,11 +54,18 @@ class V5EditPage extends StatelessWidget {
     if (notice.isPublished &&
         bloc.state.draft.bodies.containsKey(Language.ko)) {
       final draft = bloc.state.draft;
+      final titles = {...draft.titles}..remove(Language.ko);
+      final bodies = {...draft.bodies}..remove(Language.ko);
+      if (draft.aiTranslated) {
+        titles.remove(Language.en);
+        bodies.remove(Language.en);
+      }
       bloc.add(
         NoticeWriteEvent.replaceDraft(
           draft.copyWith(
-            titles: {...draft.titles}..remove(Language.ko),
-            bodies: {...draft.bodies}..remove(Language.ko),
+            titles: titles,
+            bodies: bodies,
+            aiTranslated: false,
           ),
         ),
       );
