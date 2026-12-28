@@ -15,6 +15,7 @@ class _Repository extends Fake implements NoticeRepository {
   NoticeEntity notice;
   int refreshAttempts = 0;
   bool failAdd = false;
+  bool failRemove = false;
   bool failRefresh = true;
   Completer<NoticeEntity>? addGate;
   Completer<void>? bookmarkGate;
@@ -31,6 +32,7 @@ class _Repository extends Fake implements NoticeRepository {
   @override
   Future<NoticeEntity> removeReaction(int id, String emoji) async {
     callLog.add('remove:$emoji');
+    if (failRemove) throw StateError('remove failed');
     return notice = notice.removeReaction(NoticeReaction.like);
   }
 
@@ -173,6 +175,51 @@ void main() {
       expect(changes.last, isFalse);
     },
   );
+
+  test('rapid reactions that all fail restore the last saved reactions', () async {
+    const like = NoticeReaction.like;
+    const crying = NoticeReaction.crying;
+    final original = NoticeEntity.fromId(42);
+    final repository = _Repository(original)..failAdd = true;
+    final bloc = NoticeBloc(
+      repository,
+      MockAnalyticsRepository(),
+      initial: original,
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const NoticeEvent.addReaction(crying));
+    bloc.add(const NoticeEvent.addReaction(like));
+    await pumpEventQueue();
+
+    expect(repository.callLog, hasLength(2));
+    expect(bloc.state.entity?.reacted(like), isFalse);
+    expect(bloc.state.entity?.reacted(crying), isFalse);
+  });
+
+  test('a failed reaction keeps the ones saved before it', () async {
+    const like = NoticeReaction.like;
+    final original = NoticeEntity.fromId(42);
+    final gate = Completer<NoticeEntity>();
+    final repository = _Repository(original)
+      ..addGate = gate
+      ..failRemove = true;
+    final bloc = NoticeBloc(
+      repository,
+      MockAnalyticsRepository(),
+      initial: original,
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const NoticeEvent.addReaction(like));
+    bloc.add(const NoticeEvent.removeReaction(like));
+    await pumpEventQueue();
+    gate.complete(original.addReaction(like));
+    await pumpEventQueue();
+
+    expect(repository.callLog, ['add:🔥', 'remove:🔥']);
+    expect(bloc.state.entity?.reacted(like), isTrue);
+  });
 
   test(
     'bookmark save completing after NoticeBloc closes still broadcasts change',

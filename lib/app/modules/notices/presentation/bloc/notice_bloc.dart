@@ -25,6 +25,9 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
   bool? _bookmarkOverride;
   List<NoticeReactionEntity>? _reactionsOverride;
   int _reactionSeq = 0;
+
+  /// Reactions the server last confirmed while changes are still pending.
+  List<NoticeReactionEntity>? _savedReactions;
   Future<void> _reactionQueue = Future<void>.value();
 
   NoticeEntity _applyOverrides(NoticeEntity notice) {
@@ -164,7 +167,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     final current = state.entity;
     if (current == null) return;
     final seq = ++_reactionSeq;
-    final previousReactions = current.reactions;
+    _savedReactions ??= current.reactions;
     final optimistic = add
         ? current.addReaction(reaction)
         : current.removeReaction(reaction);
@@ -185,6 +188,8 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     } catch (error) {
       gate.complete();
       if (seq != _reactionSeq) return;
+      final previousReactions = _savedReactions!;
+      _savedReactions = null;
       _reactionsOverride = previousReactions;
       V5FeedCubit.notifyReactions(current.id, previousReactions, source: this);
       final restored = (state.entity ?? current).copyWith(
@@ -201,8 +206,12 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       return;
     }
     gate.complete();
-    if (seq != _reactionSeq) return;
+    if (seq != _reactionSeq) {
+      _savedReactions = saved.reactions;
+      return;
+    }
 
+    _savedReactions = null;
     _reactionsOverride = saved.reactions;
     V5FeedCubit.notifyReactions(current.id, saved.reactions, source: this);
     emit(_Loaded(_applyOverrides(state.entity ?? current)));
