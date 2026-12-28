@@ -776,13 +776,19 @@ void main() {
       await tester.enterText(find.byType(TextField), '저장 실패 재시도 메모');
       await tester.pumpAndSettle();
 
-      // First submit fails persistence -> stays on overall step, shows error toast.
+      // First submit fails persistence -> stays on overall step, shows error toast,
+      // and locks submitted inputs so retry remains consistent with sent analytics.
       await tester.tap(find.text('보내기'));
       await tester.pumpAndSettle();
       expect(find.text('답변을 잘 받았어요'), findsNothing);
       expect(find.widgetWithText(V5Toast, t.v5.saveFailed), findsOneWidget);
       expect(find.text('저장 실패 재시도 메모'), findsOneWidget);
       expect(flakyRepo.completeAttempts, 1);
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+
+      // Tapping another overall option while locked does not change the answer.
+      await tester.tap(find.text(t.v5.survey.home.backToOld));
+      await tester.pump();
 
       // Second submit succeeds -> confirms completion without duplicating analytics.
       await tester.tap(find.text('보내기'));
@@ -822,6 +828,10 @@ void main() {
       expect(find.text(t.v5.survey.doneTitle), findsNothing);
       expect(find.widgetWithText(V5Toast, t.v5.saveFailed), findsOneWidget);
       expect(flakyRepo.completeAttempts, 1);
+
+      // Tapping the selected reason while locked must not deselect it or disable retry.
+      await tester.tap(find.text(t.v5.survey.revert.reasons.slow));
+      await tester.pump();
 
       await tester.tap(find.text(t.v5.survey.submit));
       await tester.pumpAndSettle();

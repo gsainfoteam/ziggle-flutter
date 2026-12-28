@@ -66,7 +66,25 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       }
     });
     // Keep localized titles and bodies together when a translation is removed.
-    on<_ReplaceDraft>((event, emit) => emit(_Draft(event.draft)));
+    on<_ReplaceDraft>((event, emit) async {
+      final prev = state.draft;
+      final removedLinkedEnglish =
+          prev.publishedNoticeId != null &&
+          prev.bodies.containsKey(Language.en) &&
+          !event.draft.bodies.containsKey(Language.en);
+      final next = removedLinkedEnglish
+          ? event.draft.copyWith(publishedNoticeId: null)
+          : event.draft;
+      emit(_Draft(next));
+      if (removedLinkedEnglish) {
+        try {
+          final saved = await _draftSaveRepository.getDraft();
+          if (saved?.publishedNoticeId == prev.publishedNoticeId) {
+            await _draftSaveRepository.deleteDraft();
+          }
+        } catch (_) {}
+      }
+    });
     on<_SetTitle>(
       (event, emit) => emit(
         _Draft(

@@ -1384,7 +1384,16 @@ void main() {
 
         // Done must remain enabled so the user can save removing the English draft.
         await tap(tester, t.common.done);
+        // Stored linked English draft must also be cleared so reopening Edit
+        // does not bring back the removed English.
+        expect(repo.saved, isNull);
         // Back on V5EditPage; reopening Add English must show empty English state.
+        await tap(tester, t.v5.compose.addEnglish);
+        expect(find.text(t.v5.compose.startAi), findsOneWidget);
+        expect(find.text('Draft EN title'), findsNothing);
+
+        // Even after leaving and reopening the entire edit flow, English stays removed.
+        await open(tester, edit: true);
         await tap(tester, t.v5.compose.addEnglish);
         expect(find.text(t.v5.compose.startAi), findsOneWidget);
         expect(find.text('Draft EN title'), findsNothing);
@@ -1395,9 +1404,10 @@ void main() {
   testWidgets(
     'discarding expired Korean edit in V5EditPage also discards AI English draft while keeping additional content',
     (tester) async {
+      final publishedAt = DateTime.now().add(const Duration(seconds: 3));
       repo.notice = repo.notice.copyWith(
         content: '<p>Monday</p>',
-        publishedAt: DateTime.now().add(const Duration(milliseconds: 600)),
+        publishedAt: publishedAt,
       );
       await open(tester, edit: true);
 
@@ -1419,10 +1429,13 @@ void main() {
       await tester.pump();
       await tap(tester, t.common.done);
 
-      // Wait in real time for DateTime.now() to pass publishedAt, then tap Publish.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 700)),
-      );
+      // Wait in real time until DateTime.now() passes publishedAt, then tap Publish.
+      final remaining =
+          publishedAt.difference(DateTime.now()) +
+          const Duration(milliseconds: 50);
+      if (remaining > Duration.zero) {
+        await tester.runAsync(() => Future<void>.delayed(remaining));
+      }
       await tester.pump();
       await tap(tester, t.notice.write.publish);
 

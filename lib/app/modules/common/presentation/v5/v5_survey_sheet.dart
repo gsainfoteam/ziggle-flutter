@@ -620,6 +620,7 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
       ),
     ];
 
+    final inputsLocked = _saving || _analyticsSent;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -641,10 +642,12 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
               _OverallChoiceTile(
                 label: label,
                 selected: _overallChoice == choice,
-                onTap: () {
-                  V5Haptics.selection();
-                  setState(() => _overallChoice = choice);
-                },
+                onTap: inputsLocked
+                    ? null
+                    : () {
+                        V5Haptics.selection();
+                        setState(() => _overallChoice = choice);
+                      },
               ),
           ],
         ),
@@ -662,6 +665,7 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: TextField(
                 controller: _commentController,
+                readOnly: inputsLocked,
                 maxLength: V5SurveyConfig.maxCommentLength,
                 maxLines: 3,
                 minLines: 2,
@@ -830,14 +834,16 @@ class _V5RevertSurveySheetState extends State<V5RevertSurveySheet> {
                       _ReasonChip(
                         label: label,
                         selected: _selectedReasons.contains(code),
-                        onTap: () {
-                          V5Haptics.selection();
-                          setState(() {
-                            if (!_selectedReasons.add(code)) {
-                              _selectedReasons.remove(code);
-                            }
-                          });
-                        },
+                        onTap: _submitting || _analyticsSent
+                            ? null
+                            : () {
+                                V5Haptics.selection();
+                                setState(() {
+                                  if (!_selectedReasons.add(code)) {
+                                    _selectedReasons.remove(code);
+                                  }
+                                });
+                              },
                       ),
                   ],
                 ),
@@ -1139,12 +1145,13 @@ class _ReasonChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: onTap != null,
       selected: selected,
       label: label,
       child: GestureDetector(
@@ -1190,12 +1197,13 @@ class _OverallChoiceTile extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: onTap != null,
       selected: selected,
       label: label,
       child: GestureDetector(
