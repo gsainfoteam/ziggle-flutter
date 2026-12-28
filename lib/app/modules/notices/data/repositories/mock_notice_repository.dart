@@ -15,8 +15,11 @@ import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository
 class MockNoticeRepository implements NoticeRepository {
   MockNoticeRepository();
 
-  List<NoticeEntity> get _notices => [
+  final _bookmarks = <int>{};
+
+  List<NoticeEntity> get _fixtures => [
     NoticeEntity.mock(
+      id: 0,
       deadline: DateTime.now().add(const Duration(days: 13)),
       createdAt: DateTime.now().subtract(const Duration(minutes: 32)),
       tags: ['행사', '전시회', '디지털콘텐츠'],
@@ -54,6 +57,7 @@ class MockNoticeRepository implements NoticeRepository {
       isReminded: false,
     ),
     NoticeEntity.mock(
+      id: 1,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),
       tags: ['행사', '총학생회', '제휴업체', '협력국'],
       // title: '제휴업체 댓글 이벤트 당첨자 공지',
@@ -76,6 +80,7 @@ class MockNoticeRepository implements NoticeRepository {
       isReminded: false,
     ),
     NoticeEntity.mock(
+      id: 2,
       createdAt: DateTime(2023, 2, 23, 9),
       tags: ['모집', '인포팀'],
       title: '인포팀(정보국) 2023년도 신규 부원 모집',
@@ -102,6 +107,10 @@ class MockNoticeRepository implements NoticeRepository {
     ),
   ];
 
+  Iterable<NoticeEntity> get _notices => _fixtures.map(
+    (notice) => notice.copyWith(isBookmarked: _bookmarks.contains(notice.id)),
+  );
+
   @override
   Future<NoticeEntity> addAdditionalContent({
     required int id,
@@ -109,6 +118,24 @@ class MockNoticeRepository implements NoticeRepository {
     DateTime? deadline,
   }) {
     throw UnimplementedError();
+  }
+
+  @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) async {
+    final items = _notices.where((n) => n.isBookmarked).toList();
+    return NoticeListEntity(
+      total: items.length,
+      list: items.skip(offset).toList(),
+    );
+  }
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) async {
+    if (bookmarked) {
+      _bookmarks.add(id);
+    } else {
+      _bookmarks.remove(id);
+    }
   }
 
   @override
@@ -138,8 +165,12 @@ class MockNoticeRepository implements NoticeRepository {
     List<String> tags = const [],
     NoticeType type = NoticeType.all,
     String? groupId,
+    String? authorId,
   }) async {
-    return NoticeListEntity(total: _notices.length, list: _notices);
+    final list = _notices
+        .where((n) => authorId == null || n.author.uuid == authorId)
+        .toList();
+    return NoticeListEntity(total: list.length, list: list);
   }
 
   @override

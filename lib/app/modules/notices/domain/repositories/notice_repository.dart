@@ -15,6 +15,7 @@ abstract class NoticeRepository {
     List<String> tags = const [],
     NoticeType type = NoticeType.all,
     String? groupId,
+    String? authorId,
   });
 
   Future<NoticeEntity> getNotice(
@@ -22,6 +23,9 @@ abstract class NoticeRepository {
     bool isViewed = false,
     bool getAllLanguages = false,
   });
+
+  Future<NoticeListEntity> getBookmarks({int offset = 0});
+  Future<void> setBookmark(int id, bool bookmarked);
 
   Future<NoticeEntity> addReaction(int id, String emoji);
   Future<NoticeEntity> removeReaction(int id, String emoji);

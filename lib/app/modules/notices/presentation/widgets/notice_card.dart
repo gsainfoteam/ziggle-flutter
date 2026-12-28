@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/cover_resize_image.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
+import 'package:ziggle/app/modules/notices/presentation/functions/preview_text.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/created_at.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/d_day.dart';
@@ -117,7 +118,7 @@ class NoticeCard extends StatelessWidget {
                 )
               else
                 ExtendedText(
-                  notice.contents.current,
+                  previewText(notice.contents.current),
                   maxLines: 4,
                   style: const TextStyle(
                     fontSize: 14,

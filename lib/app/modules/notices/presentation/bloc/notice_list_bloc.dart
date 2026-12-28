@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -8,6 +10,7 @@ import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 
 part 'notice_list_bloc.freezed.dart';
 
@@ -15,40 +18,80 @@ part 'notice_list_bloc.freezed.dart';
 class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
   final NoticeRepository _repository;
 
-  late NoticeType _type;
+  NoticeType? _type;
   String? query;
+  int _generation = 0;
+  final _pendingDeletedIds = <int>{};
+  late final StreamSubscription<int> _deletedSub;
+  late final StreamSubscription<NoticeEntity> _updatedSub;
 
   NoticeListBloc(this._repository) : super(const _Initial()) {
+    _deletedSub = V5FeedCubit.deletedNotices.listen((id) {
+      if (!isClosed) add(NoticeListEvent.syncDeleted(id));
+    });
+    _updatedSub = V5FeedCubit.updatedNotices.listen((notice) {
+      if (!isClosed) add(NoticeListEvent.syncUpdated(notice));
+    });
     on<_SearchEvent>((event, emit) async {
+      final generation = ++_generation;
+      _pendingDeletedIds.clear();
       try {
         if (event is _Load) {
           emit(const _Loading());
           _type = event.type;
           query = event.query;
           final notices = await _repository.getNotices(
-            type: _type,
+            type: _type!,
             search: _type != NoticeType.group ? query : null,
             groupId: _type == NoticeType.group ? query : null,
           );
-          emit(_Loaded(notices: notices.list, total: notices.total));
+          if (generation != _generation) return;
+          final filtered = _filterDeleted(notices.list);
+          final removedCount = notices.list.length - filtered.length;
+          emit(
+            _Loaded(
+              notices: filtered,
+              total: (notices.total - removedCount).clamp(
+                filtered.length,
+                notices.total,
+              ),
+            ),
+          );
         } else if (event is _Reset) {
           query = null;
           emit(const _Initial());
         }
       } catch (e) {
+        if (generation != _generation) return;
         emit(_Error(e.toString(), statusCode: e.statusCode));
       }
     }, transformer: makeEventThrottler());
     on<_Refresh>((event, emit) async {
+      final type = _type;
+      if (type == null) return;
+      final generation = ++_generation;
+      _pendingDeletedIds.clear();
       try {
         emit(_Loading(notices: state.notices, total: state.total));
         final notices = await _repository.getNotices(
-          type: _type,
-          search: _type != NoticeType.group ? query : null,
-          groupId: _type == NoticeType.group ? query : null,
+          type: type,
+          search: type != NoticeType.group ? query : null,
+          groupId: type == NoticeType.group ? query : null,
         );
-        emit(_Loaded(notices: notices.list, total: notices.total));
+        if (generation != _generation) return;
+        final filtered = _filterDeleted(notices.list);
+        final removedCount = notices.list.length - filtered.length;
+        emit(
+          _Loaded(
+            notices: filtered,
+            total: (notices.total - removedCount).clamp(
+              filtered.length,
+              notices.total,
+            ),
+          ),
+        );
       } catch (e) {
+        if (generation != _generation) return;
         emit(
           _Error(
             e.toString(),
@@ -60,30 +103,94 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       }
     });
     on<_LoadMore>((event, emit) async {
-      if (state is! _Loaded) return;
+      final type = _type;
+      if (type == null || state is! _Loaded) return;
+      final generation = ++_generation;
+      _pendingDeletedIds.clear();
       try {
         if (state.notices.length >= state.total) return;
         emit(_Loading(notices: state.notices, total: state.total));
         final notices = await _repository.getNotices(
-          type: _type,
+          type: type,
           offset: state.notices.length,
-          search: _type != NoticeType.group ? query : null,
-          groupId: _type == NoticeType.group ? query : null,
+          search: type != NoticeType.group ? query : null,
+          groupId: type == NoticeType.group ? query : null,
         );
+        if (generation != _generation) return;
+        final existing = {
+          for (final n in state.notices)
+            if (!_pendingDeletedIds.contains(n.id)) n.id: n,
+          for (final n in notices.list)
+            if (!_pendingDeletedIds.contains(n.id)) n.id: n,
+        };
+        final merged = existing.values.toList();
         emit(
           _Loaded(
-            notices: [...state.notices, ...notices.list],
-            total: notices.total,
+            notices: merged,
+            total: notices.total < merged.length ? merged.length : notices.total,
           ),
         );
       } catch (e) {
+        if (generation != _generation) return;
         emit(
           NoticeListState.error(
             e.toString(),
             notices: state.notices,
+            total: state.total,
             statusCode: e.statusCode,
           ),
         );
+      }
+    });
+    on<_SyncDeleted>((event, emit) {
+      _pendingDeletedIds.add(event.id);
+      final next = state.notices.where((n) => n.id != event.id).toList();
+      if (next.length == state.notices.length) return;
+      final total = (state.total - 1).clamp(next.length, state.total);
+      emit(_withNotices(next, total));
+    });
+    on<_SyncUpdated>((event, emit) async {
+      final updated = event.notice;
+      final index = state.notices.indexWhere((n) => n.id == updated.id);
+      if (index != -1) {
+        final next = List<NoticeEntity>.from(state.notices);
+        next[index] = updated;
+        emit(_withNotices(next, state.total));
+      }
+      final type = _type;
+      final activeQuery = query?.trim();
+      if (type == null ||
+          type == NoticeType.group ||
+          activeQuery == null ||
+          activeQuery.isEmpty) {
+        return;
+      }
+      final generation = ++_generation;
+      try {
+        final limit = state.notices.length > 10 ? state.notices.length : null;
+        final notices = await _repository.getNotices(
+          type: type,
+          limit: limit,
+          search: activeQuery,
+        );
+        if (isClosed ||
+            generation != _generation ||
+            query?.trim() != activeQuery) {
+          return;
+        }
+        final filtered = _filterDeleted(notices.list);
+        final removedCount = notices.list.length - filtered.length;
+        emit(
+          _Loaded(
+            notices: filtered,
+            total: (notices.total - removedCount).clamp(
+              filtered.length,
+              notices.total,
+            ),
+          ),
+        );
+      } catch (_) {
+        // Keep the in-place updated results if silent revalidation fails.
       }
     });
     on<_AddLike>((event, emit) async {
@@ -138,6 +245,31 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     });
   }
 
+  List<NoticeEntity> _filterDeleted(List<NoticeEntity> list) =>
+      _pendingDeletedIds.isEmpty
+      ? list
+      : list.where((n) => !_pendingDeletedIds.contains(n.id)).toList();
+
+  NoticeListState _withNotices(List<NoticeEntity> notices, int total) =>
+      switch (state) {
+        _Initial() => _Initial(notices: notices, total: total),
+        _Loading() => _Loading(notices: notices, total: total),
+        _Loaded() => _Loaded(notices: notices, total: total),
+        _Error(:final message, :final statusCode) => _Error(
+          message,
+          notices: notices,
+          total: total,
+          statusCode: statusCode,
+        ),
+      };
+
+  @override
+  Future<void> close() => Future.wait([
+    _deletedSub.cancel(),
+    _updatedSub.cancel(),
+    super.close(),
+  ]);
+
   static Future<void> refresh(BuildContext context) async {
     final bloc = context.read<NoticeListBloc>();
     final blocker = bloc.stream.firstWhere((state) => !state.isLoading);
@@ -165,6 +297,8 @@ sealed class NoticeListEvent with _$NoticeListEvent {
   const factory NoticeListEvent.reset() = _Reset;
   const factory NoticeListEvent.addLike(NoticeEntity notice) = _AddLike;
   const factory NoticeListEvent.removeLike(NoticeEntity notice) = _RemoveLike;
+  const factory NoticeListEvent.syncDeleted(int id) = _SyncDeleted;
+  const factory NoticeListEvent.syncUpdated(NoticeEntity notice) = _SyncUpdated;
 }
 
 @freezed
