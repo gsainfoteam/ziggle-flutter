@@ -12,8 +12,11 @@ import 'package:ziggle/app/modules/auth/presentation/pages/login_page.dart';
 import 'package:ziggle/app/modules/auth/presentation/v5/v5_login_page.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/enums/api_channel.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/repositories/api_channel_repository.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
@@ -365,4 +368,71 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     },
   );
+
+  testWidgets(
+    'hidden five-tap logo gesture opens password dialog and toggles API channel when valid',
+    (tester) async {
+      final channelRepo = _ChannelRepo();
+      sl.registerSingleton<ApiChannelRepository>(channelRepo);
+      addTearDown(V5Toast.dismiss);
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp(
+              home: V5LoginPage(passwordValidator: (p) => p == 'secret'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final logo = find.byKey(const ValueKey('v5_login_logo'));
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(logo);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      // Wrong password does not toggle channel.
+      expect(find.text('enter password'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'wrong');
+      await tester.tap(find.text(t.common.confirm));
+      await tester.pumpAndSettle();
+      expect(channelRepo.toggles, 0);
+
+      // Correct password toggles channel and shows confirmation toast.
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(logo);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'secret');
+      await tester.tap(find.text(t.common.confirm));
+      await tester.pumpAndSettle();
+
+      expect(channelRepo.toggles, 1);
+      expect(
+        find.widgetWithText(
+          V5Toast,
+          'current using ${ApiChannel.staging.ziggleBaseUrl}',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    },
+  );
+}
+
+class _ChannelRepo extends Fake implements ApiChannelRepository {
+  int toggles = 0;
+
+  @override
+  ApiChannel toggleChannel() {
+    toggles++;
+    return ApiChannel.staging;
+  }
 }
