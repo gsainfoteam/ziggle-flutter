@@ -494,5 +494,30 @@ void main() {
       expect(repo.snapshot.v5FirstEnabledAt, isNull);
       expect(repo.snapshot.v5ActiveDays, 0);
     });
+
+    test('falls back to in-memory state when opening the Hive box fails', () async {
+      final fallbackRepo = V5SurveyRepository.withClock(
+        () => currentNow,
+        openBox: (_) => Future<Box<V5SurveyStateModel>>.error(
+          HiveError('corrupted survey box'),
+        ),
+      );
+
+      // Startup init must not throw.
+      await fallbackRepo.init();
+      expect(fallbackRepo.isInMemory, isTrue);
+
+      // Reads and writes continue working in memory.
+      await fallbackRepo.recordV5Session(useV5: true);
+      await fallbackRepo.recordViewedDetail(101);
+      await fallbackRepo.recordPublishedNotice();
+      await fallbackRepo.recordSurveyCompleted(V5SurveyType.home);
+
+      expect(fallbackRepo.snapshot.v5FirstEnabledAt, currentNow);
+      expect(fallbackRepo.snapshot.v5ActiveDays, 1);
+      expect(fallbackRepo.snapshot.viewedDetailIds, [101]);
+      expect(fallbackRepo.snapshot.publishedNoticeCount, 1);
+      expect(fallbackRepo.isCompleted(V5SurveyType.home), isTrue);
+    });
   });
 }

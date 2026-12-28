@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:injectable/injectable.dart';
@@ -7,10 +11,17 @@ import '../models/v5_survey_state_model.dart';
 
 @singleton
 class V5SurveyRepository extends ChangeNotifier {
-  V5SurveyRepository() : _now = DateTime.now, _inMemory = false;
+  V5SurveyRepository()
+    : _now = DateTime.now,
+      _inMemory = false,
+      _openBox = Hive.openBox<V5SurveyStateModel>;
 
   @visibleForTesting
-  V5SurveyRepository.withClock(this._now) : _inMemory = false;
+  V5SurveyRepository.withClock(
+    this._now, {
+    Future<Box<V5SurveyStateModel>> Function(String)? openBox,
+  }) : _inMemory = false,
+       _openBox = openBox ?? Hive.openBox<V5SurveyStateModel>;
 
   @visibleForTesting
   V5SurveyRepository.inMemory({
@@ -18,13 +29,18 @@ class V5SurveyRepository extends ChangeNotifier {
     V5SurveyStateModel initial = const V5SurveyStateModel(),
   }) : _now = now ?? DateTime.now,
        _inMemory = true,
+       _openBox = Hive.openBox<V5SurveyStateModel>,
        _memoryData = initial;
 
   static const _boxKey = '_ziggle_v5_survey';
   Box<V5SurveyStateModel>? _box;
-  final bool _inMemory;
+  bool _inMemory;
+  final Future<Box<V5SurveyStateModel>> Function(String) _openBox;
   V5SurveyStateModel _memoryData = const V5SurveyStateModel();
   final DateTime Function() _now;
+
+  @visibleForTesting
+  bool get isInMemory => _inMemory;
 
   /// Transient in-memory flag set right when the user toggles v5 OFF from the
   /// profile screen, consumed once the legacy home shell mounts.
@@ -51,12 +67,32 @@ class V5SurveyRepository extends ChangeNotifier {
   @PostConstruct(preResolve: true)
   Future<void> init() async {
     if (_inMemory) return;
-    _box = await Hive.openBox<V5SurveyStateModel>(_boxKey);
+    try {
+      _box = await _openBox(_boxKey);
+    } catch (e, st) {
+      _box = null;
+      _inMemory = true;
+      debugPrint(
+        'V5SurveyRepository: failed to open Hive box, falling back to in-memory state: $e',
+      );
+      if (kReleaseMode && Firebase.apps.isNotEmpty) {
+        try {
+          unawaited(
+            FirebaseCrashlytics.instance.recordError(
+              e,
+              st,
+              reason: 'Failed to open V5SurveyRepository Hive box',
+              fatal: false,
+            ),
+          );
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _save(V5SurveyStateModel next) async {
     if (next == _data) return;
-    if (_inMemory) {
+    if (_inMemory || _box == null) {
       _memoryData = next;
     } else {
       await _box!.put(_boxKey, next);
