@@ -116,7 +116,10 @@ class _HiddenMenuState extends State<_HiddenMenu> {
     setState(() {
       _count++;
       if (_count != _devModeCount) return;
-      context.showToast(context.t.user.developMode.enabled);
+      context.showToast(
+        context.t.user.developMode.enabled,
+        type: ToastType.success,
+      );
       context
           .read<DeveloperOptionBloc>()
           .add(const DeveloperOptionEvent.enable());
