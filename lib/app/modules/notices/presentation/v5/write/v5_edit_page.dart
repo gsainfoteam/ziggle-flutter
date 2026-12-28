@@ -82,6 +82,7 @@ class V5EditPage extends StatelessWidget {
     final icons = Assets.icons.v5;
     final editing = context.t.notice.edit;
     final ready = read.isLoaded && !state.isLoading;
+    final failed = read.mapOrNull(error: (_) => true) ?? false;
     final due = notice?.currentDeadline;
     final changed = state.draft.deadline;
     return BlocListener<NoticeWriteBloc, NoticeWriteState>(
@@ -116,8 +117,19 @@ class V5EditPage extends StatelessWidget {
               children: [
                 V5WriteNav(title: editing.title),
                 if (notice == null)
-                  const Expanded(child: Center(child: V5LoadingIndicator())),
-                if (notice != null)
+                  const Expanded(child: Center(child: V5LoadingIndicator()))
+                else if (failed)
+                  Expanded(
+                    child: Center(
+                      child: TextButton(
+                        onPressed: () => context.read<NoticeBloc>().add(
+                          const NoticeEvent.getFull(),
+                        ),
+                        child: Text(context.t.v5.retry),
+                      ),
+                    ),
+                  )
+                else
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),

@@ -90,6 +90,7 @@ class _Repository extends Fake
   bool enforceServerDeadlinePresence = false;
   bool failWriteForeignOnce = false;
   bool failSaveDraft = false;
+  bool failGetNotice = false;
   Object? translateError;
   NoticeModel notice = NoticeModel(
     id: 42,
@@ -122,7 +123,10 @@ class _Repository extends Fake
     bool isViewed = false,
     bool getAllLanguages = false,
     Language? lang,
-  }) async => notice;
+  }) async {
+    if (failGetNotice) throw StateError('offline');
+    return notice;
+  }
   @override
   Future<List<TagEntity>> searchTags(String search) async => [
     TagEntity(id: 1, name: '$search팀'),
@@ -514,6 +518,21 @@ void main() {
     await tap(tester, '발행');
     expect(repo.newDeadline, DateTime(2030, 3, 1, 0, 34));
     expect(repo.requests, ['additional 42 ']);
+  });
+
+  testWidgets('a failed load offers a retry instead of an incomplete editor', (
+    tester,
+  ) async {
+    repo.failGetNotice = true;
+    await open(tester, edit: true);
+    expect(find.text('본문 수정'), findsNothing);
+    expect(find.text('다시 시도'), findsOneWidget);
+
+    repo.failGetNotice = false;
+    await tap(tester, '다시 시도');
+    expect(find.text('다시 시도'), findsNothing);
+    await tap(tester, '본문 수정');
+    expect(find.byType(V5ComposePage), findsOneWidget);
   });
 
   testWidgets(

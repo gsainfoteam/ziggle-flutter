@@ -135,6 +135,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         V5FeedCubit.notifyUpdated(notice);
         emit(_Loaded(notice));
       } catch (e) {
+        // Stay in the error state: [current] may lack some languages.
         emit(
           NoticeState.error(
             e.toString(),
@@ -142,7 +143,6 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
             entity: current,
           ),
         );
-        emit(_Loaded(current));
       }
     });
     on<_SetBookmark>((event, emit) {
