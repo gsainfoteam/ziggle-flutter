@@ -79,7 +79,26 @@ class _V5ComposePageState extends State<V5ComposePage> {
   @override
   void initState() {
     super.initState();
-    final draft = _bloc.state.draft;
+    final rawDraft = _bloc.state.draft;
+    final discardExpiredAiEnglish =
+        _koreanExpired &&
+        rawDraft.publishedNoticeId == null &&
+        rawDraft.bodies.containsKey(Language.ko) &&
+        rawDraft.aiTranslated;
+    final draft = discardExpiredAiEnglish
+        ? rawDraft.copyWith(
+            titles: {...rawDraft.titles}
+              ..remove(Language.ko)
+              ..remove(Language.en),
+            bodies: {...rawDraft.bodies}
+              ..remove(Language.ko)
+              ..remove(Language.en),
+            aiTranslated: false,
+          )
+        : rawDraft;
+    if (discardExpiredAiEnglish) {
+      _bloc.add(NoticeWriteEvent.replaceDraft(draft));
+    }
     Document document(Language lang) {
       final body =
           (lang == Language.ko && _koreanExpired ? null : draft.bodies[lang]) ??

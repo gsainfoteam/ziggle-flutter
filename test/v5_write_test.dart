@@ -87,11 +87,13 @@ class _Repository extends Fake
         TagRepository,
         DraftSaveRepository {
   NoticeWriteDraftModel? saved;
+  final savedByNotice = <int, NoticeWriteDraftModel>{};
   final requests = <String>[];
   DateTime? newDeadline;
   DateTime? modifiedDeadline;
   bool enforceServerDeadlinePresence = false;
   bool failWriteForeignOnce = false;
+  Completer<void>? pendingWriteForeign;
   bool failSaveDraft = false;
   bool failWrite = false;
   bool failGetNotice = false;
@@ -112,15 +114,27 @@ class _Repository extends Fake
   );
 
   @override
-  Future<NoticeWriteDraftEntity?> getDraft() async => saved?.toEntity();
+  Future<NoticeWriteDraftEntity?> getDraft({int? noticeId}) async =>
+      (noticeId == null ? saved : savedByNotice[noticeId])?.toEntity();
   @override
-  Future<void> saveDraft(NoticeWriteDraftEntity draft) async {
+  Future<void> saveDraft(NoticeWriteDraftEntity draft, {int? noticeId}) async {
     if (failSaveDraft) throw StateError('disk full');
-    saved = NoticeWriteDraftModel.fromEntity(draft);
+    final model = NoticeWriteDraftModel.fromEntity(draft);
+    if (noticeId == null) {
+      saved = model;
+    } else {
+      savedByNotice[noticeId] = model;
+    }
   }
 
   @override
-  Future<void> deleteDraft() async => saved = null;
+  Future<void> deleteDraft({int? noticeId}) async {
+    if (noticeId == null) {
+      saved = null;
+    } else {
+      savedByNotice.remove(noticeId);
+    }
+  }
 
   @override
   Future<NoticeEntity> getNotice(
@@ -175,6 +189,9 @@ class _Repository extends Fake
     DateTime? deadline,
   }) async {
     requests.add('${lang.name} $id $title $content');
+    if (pendingWriteForeign case final gate?) {
+      await gate.future;
+    }
     if (failWriteForeignOnce) {
       failWriteForeignOnce = false;
       throw StateError('foreign failed');
@@ -1057,16 +1074,43 @@ void main() {
         );
         expect(repo.requests, requests);
         // Saved draft keeps ONLY the unsent English linked to notice 42 (no Korean).
-        expect(repo.saved?.publishedNoticeId, 42);
-        expect(repo.saved?.titles, {Language.en: 'English title'});
-        expect(repo.saved?.bodies, {Language.en: '<p>English body</p>'});
+        // Normal compose draft is cleared; unsent English is stored under notice 42's key.
+        expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42]?.publishedNoticeId, 42);
+        expect(repo.savedByNotice[42]?.titles, {Language.en: 'English title'});
+        expect(repo.savedByNotice[42]?.bodies, {
+          Language.en: '<p>English body</p>',
+        });
 
-        // Reopening a new composer starts empty, so Korean is never published twice.
+        // Reopening a new composer starts empty, and saving/publishing another
+        // notice does not overwrite or delete notice 42's linked English draft.
         final reopened = NoticeWriteBloc(repo, repo)
           ..add(const NoticeWriteEvent.init());
         await pumpEventQueue();
         addTearDown(reopened.close);
         expect(reopened.state.draft.hasContents, isFalse);
+
+        reopened.add(
+          NoticeWriteEvent.replaceDraft(
+            NoticeWriteDraftEntity(
+              type: NoticeType.recruit,
+              titles: const {Language.ko: '다른 공지'},
+              bodies: const {Language.ko: '<p>다른 본문</p>'},
+            ),
+          ),
+        );
+        reopened.add(const NoticeWriteEvent.save());
+        await pumpEventQueue();
+        expect(repo.saved?.titles[Language.ko], '다른 공지');
+        expect(repo.savedByNotice[42]?.titles[Language.en], 'English title');
+
+        final prevNotice = repo.notice;
+        repo.notice = prevNotice.copyWith(id: 99);
+        reopened.add(const NoticeWriteEvent.publish());
+        await pumpEventQueue();
+        repo.notice = prevNotice;
+        expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42]?.titles[Language.en], 'English title');
 
         // Opening Edit for another notice starts empty.
         final otherEdit = NoticeWriteBloc(repo, repo)
@@ -1086,7 +1130,54 @@ void main() {
         sameEdit.add(NoticeWriteEvent.publish(repo.notice));
         await pumpEventQueue();
         expect(sameEdit.state.mapOrNull(done: (_) => true), isTrue);
+        expect(repo.savedByNotice[42], isNull);
+      },
+    );
+
+    test(
+      'compose draft is cleared and linked English is saved BEFORE writeForeign starts',
+      () async {
+        final foreignGate = Completer<void>();
+        repo
+          ..saved = bilingual
+          ..pendingWriteForeign = foreignGate;
+        final bloc = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init())
+          ..add(const NoticeWriteEvent.publish());
+        await pumpEventQueue();
+        addTearDown(bloc.close);
+
+        // While writeForeign is still in flight (e.g. app killed mid-request):
+        // Korean compose draft is already gone, and linked English is saved.
+        expect(repo.requests.any((r) => r.startsWith('en 42 ')), isTrue);
         expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42]?.publishedNoticeId, 42);
+        expect(repo.savedByNotice[42]?.titles, {Language.en: 'English title'});
+
+        // Once writeForeign succeeds, the linked English draft is deleted too.
+        foreignGate.complete();
+        await pumpEventQueue();
+        expect(bloc.state.mapOrNull(done: (_) => true), isTrue);
+        expect(repo.savedByNotice[42], isNull);
+      },
+    );
+
+    test(
+      'compose draft is still deleted before writeForeign if saving linked English fails',
+      () async {
+        repo
+          ..saved = bilingual
+          ..failSaveDraft = true
+          ..failWriteForeignOnce = true;
+        final bloc = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init())
+          ..add(const NoticeWriteEvent.publish());
+        await pumpEventQueue();
+        addTearDown(bloc.close);
+
+        expect(bloc.state.mapOrNull(done: (s) => s.issue), NoticePublishIssue.englishMissing);
+        expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42], isNull);
       },
     );
 
@@ -1371,7 +1462,7 @@ void main() {
               ? DateTime.now().subtract(const Duration(minutes: 5))
               : DateTime.now().add(const Duration(minutes: 10)),
         );
-        repo.saved = const NoticeWriteDraftModel(
+        repo.savedByNotice[42] = const NoticeWriteDraftModel(
           publishedNoticeId: 42,
           titles: {Language.en: 'Draft EN title'},
           bodies: {Language.en: '<p>Draft EN body</p>'},
@@ -1386,7 +1477,7 @@ void main() {
         await tap(tester, t.common.done);
         // Stored linked English draft must also be cleared so reopening Edit
         // does not bring back the removed English.
-        expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42], isNull);
         // Back on V5EditPage; reopening Add English must show empty English state.
         await tap(tester, t.v5.compose.addEnglish);
         expect(find.text(t.v5.compose.startAi), findsOneWidget);
@@ -1450,6 +1541,66 @@ void main() {
         repo.requests.where((r) => r.startsWith('en 42 ')),
         isEmpty,
       );
+    },
+  );
+
+  testWidgets(
+    're-entering V5ComposePage after Korean edit expires drops AI English from discarded Korean edit but preserves linked recovered English',
+    (tester) async {
+      // Case 1: unlinked draft with Korean edit + AI English -> expires before re-entry.
+      final publishedAt = DateTime.now().add(const Duration(seconds: 3));
+      repo.notice = repo.notice.copyWith(
+        content: '<p>Monday</p>',
+        publishedAt: publishedAt,
+      );
+      await open(tester, edit: true);
+
+      await tap(tester, '본문 수정');
+      await typeBody(tester, 'Tuesday');
+      await tap(tester, 'English');
+      await tap(tester, t.v5.compose.startAi);
+      await tester.enterText(
+        find.bySemanticsIdentifier('write.title'),
+        'Stale AI Title',
+      );
+      await tester.pump();
+      await tap(tester, t.common.done);
+
+      // Wait until the Korean edit window has expired, then re-enter Add English.
+      final remaining =
+          publishedAt.difference(DateTime.now()) +
+          const Duration(milliseconds: 50);
+      if (remaining > Duration.zero) {
+        await tester.runAsync(() => Future<void>.delayed(remaining));
+      }
+      await tester.pump();
+      await tap(tester, t.v5.compose.addEnglish);
+
+      // Stale AI English from the discarded Korean edit is dropped on initState.
+      expect(find.text(t.v5.compose.startAi), findsOneWidget);
+      expect(find.text('Stale AI Title'), findsNothing);
+      final writeBloc = tester
+          .element(find.byType(V5ComposePage))
+          .read<NoticeWriteBloc>();
+      expect(writeBloc.state.draft.bodies, isEmpty);
+      expect(writeBloc.state.draft.aiTranslated, isFalse);
+
+      // Case 2: linked recovered English draft (publishedNoticeId) with aiTranslated=true
+      // on an already-expired notice must NOT be dropped.
+      repo.notice = repo.notice.copyWith(
+        publishedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      );
+      repo.savedByNotice[42] = const NoticeWriteDraftModel(
+        publishedNoticeId: 42,
+        titles: {Language.en: 'Recovered AI Title'},
+        bodies: {Language.en: '<p>Recovered AI Body</p>'},
+        aiTranslated: true,
+      );
+      await open(tester, edit: true);
+      await tap(tester, t.v5.compose.addEnglish);
+
+      expect(find.text('Recovered AI Title'), findsOneWidget);
+      expect(find.text(t.v5.compose.startAi), findsNothing);
     },
   );
 }

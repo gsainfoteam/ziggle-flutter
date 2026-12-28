@@ -53,12 +53,15 @@ class HiveDraftSaveRepository implements DraftSaveRepository {
   static String scopedKey({
     required ApiChannel channel,
     required String userUuid,
-  }) => 'draft:${channel.name}:$userUuid';
+    int? noticeId,
+  }) => noticeId == null
+      ? 'draft:${channel.name}:$userUuid'
+      : 'draft:${channel.name}:$userUuid:notice:$noticeId';
 
-  String? get _currentKey {
+  String? _keyFor({int? noticeId}) {
     final uuid = _userUuid;
     if (uuid == null) return null;
-    return scopedKey(channel: _channel, userUuid: uuid);
+    return scopedKey(channel: _channel, userUuid: uuid, noticeId: noticeId);
   }
 
   @PostConstruct(preResolve: true)
@@ -72,15 +75,15 @@ class HiveDraftSaveRepository implements DraftSaveRepository {
   }
 
   @override
-  Future<void> deleteDraft() {
-    final key = _currentKey;
+  Future<void> deleteDraft({int? noticeId}) {
+    final key = _keyFor(noticeId: noticeId);
     if (key == null) return Future<void>.value();
     return _box.delete(key);
   }
 
   @override
-  Future<NoticeWriteDraftEntity?> getDraft() async {
-    final key = _currentKey;
+  Future<NoticeWriteDraftEntity?> getDraft({int? noticeId}) async {
+    final key = _keyFor(noticeId: noticeId);
     if (key == null) return null;
     final draft = _box.get(key);
     if (draft == null) return null;
@@ -88,8 +91,8 @@ class HiveDraftSaveRepository implements DraftSaveRepository {
   }
 
   @override
-  Future<void> saveDraft(NoticeWriteDraftEntity draft) {
-    final key = _currentKey;
+  Future<void> saveDraft(NoticeWriteDraftEntity draft, {int? noticeId}) {
+    final key = _keyFor(noticeId: noticeId);
     if (key == null) {
       return Future<void>.error(
         StateError('Cannot save a draft without a signed-in user.'),

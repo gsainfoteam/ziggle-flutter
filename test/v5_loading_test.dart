@@ -53,7 +53,7 @@ class _SlowRepo extends Fake
   Future<List<TagEntity>> searchTags(String search) => tagsCompleter.future;
 
   @override
-  Future<NoticeWriteDraftEntity?> getDraft() async => null;
+  Future<NoticeWriteDraftEntity?> getDraft({int? noticeId}) async => null;
 }
 
 void main() {

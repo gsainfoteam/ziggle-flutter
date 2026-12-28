@@ -769,11 +769,12 @@ class _FakeRepo extends Fake
   }
 
   @override
-  Future<NoticeWriteDraftEntity?> getDraft() async => _draft.toEntity();
+  Future<NoticeWriteDraftEntity?> getDraft({int? noticeId}) async =>
+      _draft.toEntity();
 
   @override
-  Future<void> saveDraft(NoticeWriteDraftEntity draft) async {}
+  Future<void> saveDraft(NoticeWriteDraftEntity draft, {int? noticeId}) async {}
 
   @override
-  Future<void> deleteDraft() async {}
+  Future<void> deleteDraft({int? noticeId}) async {}
 }

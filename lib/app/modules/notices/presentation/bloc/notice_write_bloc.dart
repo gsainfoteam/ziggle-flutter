@@ -45,7 +45,9 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     on<_Init>((event, emit) async {
       _resetEditAttempt();
       try {
-        final draft = await _draftSaveRepository.getDraft();
+        final draft = await _draftSaveRepository.getDraft(
+          noticeId: event.noticeId,
+        );
         final restored = switch (event.noticeId) {
           null => draft?.publishedNoticeId == null ? draft : null,
           final id => draft?.publishedNoticeId == id ? draft : null,
@@ -68,8 +70,9 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     // Keep localized titles and bodies together when a translation is removed.
     on<_ReplaceDraft>((event, emit) async {
       final prev = state.draft;
+      final linkedNoticeId = prev.publishedNoticeId;
       final removedLinkedEnglish =
-          prev.publishedNoticeId != null &&
+          linkedNoticeId != null &&
           prev.bodies.containsKey(Language.en) &&
           !event.draft.bodies.containsKey(Language.en);
       final next = removedLinkedEnglish
@@ -78,10 +81,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       emit(_Draft(next));
       if (removedLinkedEnglish) {
         try {
-          final saved = await _draftSaveRepository.getDraft();
-          if (saved?.publishedNoticeId == prev.publishedNoticeId) {
-            await _draftSaveRepository.deleteDraft();
-          }
+          await _draftSaveRepository.deleteDraft(noticeId: linkedNoticeId);
         } catch (_) {}
       }
     });
@@ -147,11 +147,28 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
             deadline: draft.deadline,
             group: draft.group,
           );
-          // The Korean notice is public now (= publish success). Never keep
-          // the Korean draft, but if English fails, preserve the unsent
-          // English linked to `notice.id` so Edit ("Add English") can restore it.
+          // The Korean notice is public now (= publish success). Before calling
+          // `writeForeign`, persist any unsent English under its notice-scoped
+          // key and clear the compose draft so a mid-request kill never
+          // restores and double-publishes Korean.
           NoticePublishIssue? issue;
           if (draft.bodies.containsKey(Language.en)) {
+            final unsentEnglish = NoticeWriteDraftEntity(
+              publishedNoticeId: notice.id,
+              titles: {
+                if (draft.titles[Language.en] case final enTitle?)
+                  Language.en: enTitle,
+              },
+              bodies: {Language.en: draft.bodies[Language.en]!},
+              aiTranslated: draft.aiTranslated,
+            );
+            try {
+              await _draftSaveRepository.saveDraft(
+                unsentEnglish,
+                noticeId: notice.id,
+              );
+            } catch (_) {}
+            await _draftSaveRepository.deleteDraft().catchError((_) {});
             try {
               await _repository.writeForeign(
                 id: notice.id,
@@ -161,23 +178,11 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
                 lang: Language.en,
                 deadline: draft.deadline,
               );
-              await _draftSaveRepository.deleteDraft().catchError((_) {});
+              await _draftSaveRepository
+                  .deleteDraft(noticeId: notice.id)
+                  .catchError((_) {});
             } catch (_) {
               issue = NoticePublishIssue.englishMissing;
-              final unsentEnglish = NoticeWriteDraftEntity(
-                publishedNoticeId: notice.id,
-                titles: {
-                  if (draft.titles[Language.en] case final enTitle?)
-                    Language.en: enTitle,
-                },
-                bodies: {Language.en: draft.bodies[Language.en]!},
-                aiTranslated: draft.aiTranslated,
-              );
-              try {
-                await _draftSaveRepository.saveDraft(unsentEnglish);
-              } catch (_) {
-                await _draftSaveRepository.deleteDraft().catchError((_) {});
-              }
             }
           } else {
             await _draftSaveRepository.deleteDraft().catchError((_) {});
@@ -347,10 +352,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     if (draft.publishedNoticeId == id ||
         (english != null && !base.hasEnglish)) {
       try {
-        final saved = await _draftSaveRepository.getDraft();
-        if (saved?.publishedNoticeId == id) {
-          await _draftSaveRepository.deleteDraft();
-        }
+        await _draftSaveRepository.deleteDraft(noticeId: id);
       } catch (_) {}
     }
     final issue = keptPosted ? NoticePublishIssue.postedKept : null;

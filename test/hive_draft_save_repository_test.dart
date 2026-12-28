@@ -198,21 +198,68 @@ void main() {
     await expectLater(draftRepo.saveDraft(_draft('미동의')), throwsStateError);
   });
 
-  test('publishedNoticeId round-trips through Hive draft storage', () async {
+  test('publishedNoticeId round-trips through Hive draft storage under per-notice key isolated from compose draft', () async {
     userRepo.subject.add(_user('user-a'));
     await pumpEventQueue();
+
+    await draftRepo.saveDraft(_draft('새 공지 작성 중'));
     await draftRepo.saveDraft(
       const NoticeWriteDraftEntity(
         publishedNoticeId: 42,
-        titles: {Language.en: 'Saved English Title'},
-        bodies: {Language.en: '<p>Saved English Body</p>'},
+        titles: {Language.en: 'Saved English 42'},
+        bodies: {Language.en: '<p>Saved Body 42</p>'},
         aiTranslated: true,
       ),
+      noticeId: 42,
     );
-    final restored = await draftRepo.getDraft();
-    expect(restored?.publishedNoticeId, 42);
-    expect(restored?.titles, {Language.en: 'Saved English Title'});
-    expect(restored?.bodies, {Language.en: '<p>Saved English Body</p>'});
-    expect(restored?.aiTranslated, isTrue);
+    await draftRepo.saveDraft(
+      const NoticeWriteDraftEntity(
+        publishedNoticeId: 99,
+        titles: {Language.en: 'Saved English 99'},
+        bodies: {Language.en: '<p>Saved Body 99</p>'},
+      ),
+      noticeId: 99,
+    );
+
+    expect(
+      HiveDraftSaveRepository.scopedKey(
+        channel: ApiChannel.production,
+        userUuid: 'user-a',
+        noticeId: 42,
+      ),
+      'draft:production:user-a:notice:42',
+    );
+
+    // Normal compose draft and per-notice drafts do not collide.
+    expect((await draftRepo.getDraft())?.titles[Language.ko], '새 공지 작성 중');
+    final restored42 = await draftRepo.getDraft(noticeId: 42);
+    expect(restored42?.publishedNoticeId, 42);
+    expect(restored42?.titles, {Language.en: 'Saved English 42'});
+    expect(restored42?.bodies, {Language.en: '<p>Saved Body 42</p>'});
+    expect(restored42?.aiTranslated, isTrue);
+
+    // Overwriting and deleting the compose draft leaves linked notice drafts untouched.
+    await draftRepo.saveDraft(_draft('다른 새 공지'));
+    await draftRepo.deleteDraft();
+    expect(await draftRepo.getDraft(), isNull);
+    expect((await draftRepo.getDraft(noticeId: 42))?.titles[Language.en], 'Saved English 42');
+    expect((await draftRepo.getDraft(noticeId: 99))?.titles[Language.en], 'Saved English 99');
+
+    // Deleting one linked notice draft leaves other linked drafts untouched.
+    await draftRepo.deleteDraft(noticeId: 42);
+    expect(await draftRepo.getDraft(noticeId: 42), isNull);
+    expect((await draftRepo.getDraft(noticeId: 99))?.titles[Language.en], 'Saved English 99');
+
+    // Linked drafts are also scoped by account and API channel.
+    userRepo.subject.add(_user('user-b'));
+    await pumpEventQueue();
+    expect(await draftRepo.getDraft(noticeId: 99), isNull);
+    userRepo.subject.add(_user('user-a'));
+    channelRepo.setChannel(ApiChannel.staging);
+    await pumpEventQueue();
+    expect(await draftRepo.getDraft(noticeId: 99), isNull);
+    channelRepo.setChannel(ApiChannel.production);
+    await pumpEventQueue();
+    expect((await draftRepo.getDraft(noticeId: 99))?.titles[Language.en], 'Saved English 99');
   });
 }
