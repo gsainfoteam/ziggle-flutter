@@ -165,7 +165,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           activeQuery.isEmpty) {
         return;
       }
-      final generation = _generation;
+      final generation = ++_generation;
       try {
         final limit = state.notices.length > 10 ? state.notices.length : null;
         final notices = await _repository.getNotices(

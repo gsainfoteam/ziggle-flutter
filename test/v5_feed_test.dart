@@ -1122,6 +1122,51 @@ void main() {
     },
   );
 
+  test(
+    'out-of-order search revalidation responses cannot overwrite newer results (N3)',
+    () async {
+      final pending = <Completer<NoticeListEntity>>[];
+      final initialNotice = NoticeModel(
+        id: 1,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 seminar',
+        content: 'Body',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final orderedRepo = _QueuedSearchRepo(
+        initial: NoticeListEntity(total: 1, list: [initialNotice]),
+        revalidations: pending,
+      );
+      final searchBloc = NoticeListBloc(orderedRepo);
+      addTearDown(searchBloc.close);
+
+      searchBloc.add(const NoticeListEvent.load(NoticeType.all, query: '2024'));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices.single.titles.current, '2024 seminar');
+
+      // Two consecutive update notifications fire overlapping revalidations
+      // (e.g. editor getFull followed by edit publish).
+      V5FeedCubit.notifyUpdated(initialNotice.copyWith(title: '2024 before edit'));
+      V5FeedCubit.notifyUpdated(initialNotice.copyWith(title: '2026 after edit'));
+      await pumpEventQueue();
+      expect(pending, hasLength(2));
+
+      // Second (newer) revalidation finishes first: notice no longer matches '2024'.
+      pending[1].complete(NoticeListEntity(total: 0, list: const []));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices, isEmpty);
+
+      // First (stale pre-edit) revalidation arrives late: must be ignored.
+      pending[0].complete(NoticeListEntity(total: 1, list: [initialNotice]));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices, isEmpty);
+    },
+  );
+
   testWidgets(
     'retry button after failed pagination keeps page 1 and retries load(more: true)',
     (tester) async {
@@ -1243,5 +1288,35 @@ class _AcademicMergeRepo extends Fake implements NoticeRepository {
     } finally {
       _inFlight--;
     }
+  }
+}
+
+class _QueuedSearchRepo extends Fake implements NoticeRepository {
+  _QueuedSearchRepo({
+    required this.initial,
+    required this.revalidations,
+  });
+
+  final NoticeListEntity initial;
+  final List<Completer<NoticeListEntity>> revalidations;
+  bool _initialServed = false;
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+    String? authorId,
+  }) {
+    if (!_initialServed) {
+      _initialServed = true;
+      return Future.value(initial);
+    }
+    final completer = Completer<NoticeListEntity>();
+    revalidations.add(completer);
+    return completer.future;
   }
 }
