@@ -22,6 +22,7 @@ abstract class NoticeRepository {
     int id, {
     bool isViewed = false,
     bool getAllLanguages = false,
+    Language? lang,
   });
 
   Future<NoticeListEntity> getBookmarks({int offset = 0});
@@ -44,6 +45,7 @@ abstract class NoticeRepository {
     required int id,
     required String content,
     DateTime? deadline,
+    Language lang = Language.ko,
   });
   Future<void> deleteNotice(int id);
   Future<NoticeEntity> sendNotification(int id);

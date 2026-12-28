@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,11 +12,13 @@ import 'package:ziggle/app/modules/common/presentation/pages/ziggle_bottom_navig
 import 'package:ziggle/app/modules/common/presentation/v5/v5_experience_sheet.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_splash_page.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_sheet.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/native_tab_bar_overlay.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_notice_card.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+import 'package:ziggle/app/modules/user/data/repositories/v5_survey_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
@@ -209,7 +213,7 @@ void main() {
 
     expect(find.byType(V5ExperienceSheet), findsOneWidget);
     expect(find.text('새로운 UI를 시험해 보시겠어요?'), findsOneWidget);
-    expect(find.text('새로워진 피드와 하단 탭 바'), findsOneWidget);
+    expect(find.text('새로워진 공지 작성'), findsOneWidget);
     expect(find.text('북마크 탭에서 저장한 공지 모아 보기'), findsOneWidget);
     expect(find.text('새 UI 사용해 보기'), findsOneWidget);
     expect(find.text('다음에 할게요'), findsOneWidget);
@@ -400,6 +404,66 @@ void main() {
     expect(find.text('학사 · 하우스'), findsNothing);
   });
 
+  testWidgets(
+    'defers pending revert survey while covered by another route and shows once on return',
+    (tester) async {
+      settings
+        ..useV5 = false
+        ..v5PromptShown = false;
+      final surveyRepo = V5SurveyRepository.inMemory();
+      sl.registerSingleton<V5SurveyRepository>(surveyRepo);
+      surveyRepo.scheduleRevertPromptIfNeeded();
+
+      final router = _ShellRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: BlocProvider<UserBloc>.value(
+            value: user,
+            child: MaterialApp.router(
+              routerConfig: router.config(
+                deepLinkBuilder: (_) => const DeepLink([
+                  ZiggleBottomNavigationRoute(),
+                  PageRouteInfo('CoverRoute'),
+                ]),
+                navigatorObservers: () => [AutoRouteObserver()],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // While another route covers the home shell, neither sheet opens and the
+      // pending revert prompt stays intact.
+      expect(find.text('COVER_SCREEN'), findsOneWidget);
+      expect(find.byType(V5RevertSurveySheet), findsNothing);
+      expect(find.byType(V5ExperienceSheet), findsNothing);
+      expect(surveyRepo.snapshot.revertShown, isFalse);
+
+      // Returning to the home shell triggers didPopNext and shows the revert
+      // survey once (without opening V5ExperienceSheet simultaneously).
+      router.maybePop();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(V5RevertSurveySheet), findsOneWidget);
+      expect(find.byType(V5ExperienceSheet), findsNothing);
+      expect(surveyRepo.snapshot.revertShown, isTrue);
+
+      // Dismissing and covering/uncovering again never re-opens the sheet.
+      await tester.tap(find.bySemanticsLabel('닫기'));
+      await tester.pumpAndSettle();
+      expect(find.byType(V5RevertSurveySheet), findsNothing);
+
+      unawaited(router.push(const PageRouteInfo('CoverRoute')));
+      await tester.pumpAndSettle();
+      router.maybePop();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(V5RevertSurveySheet), findsNothing);
+    },
+  );
+
   test('all four locales define v5.prompt strings and reference My Info (not Settings)', () async {
     const expectedMyInfo = {
       AppLocale.ko: '내 정보',
@@ -413,23 +477,13 @@ void main() {
       AppLocale.jp: '設定',
       AppLocale.ru: 'Настройках',
     };
-    const staleEditor = {
-      AppLocale.ko: '작성',
-      AppLocale.en: 'editor',
-      AppLocale.jp: '作成',
-      AppLocale.ru: 'редактор',
-    };
     for (final locale in AppLocale.values) {
-      final v5 = (await locale.build()).v5;
-      final prompt = v5.prompt;
-      expect(v5.newUiHint, isNot(contains(staleEditor[locale]!)));
+      final prompt = (await locale.build()).v5.prompt;
       expect(prompt.badge, isNotEmpty);
       expect(prompt.title, isNotEmpty);
       expect(prompt.description, contains(expectedMyInfo[locale]!));
       expect(prompt.description, isNot(contains(staleSettings[locale]!)));
-      expect(prompt.description, isNot(contains(staleEditor[locale]!)));
       expect(prompt.highlightWrite, isNotEmpty);
-      expect(prompt.highlightWrite, isNot(contains(staleEditor[locale]!)));
       expect(prompt.highlightBookmark, isNotEmpty);
       expect(prompt.tryNow, isNotEmpty);
       expect(prompt.later, isNotEmpty);

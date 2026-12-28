@@ -2,7 +2,10 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/values/palette.dart';
+import 'package:ziggle/gen/strings.g.dart';
 
 const _padding = EdgeInsets.all(5);
 const _thumbPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 5);
@@ -64,18 +67,46 @@ class _LanguageToggleState extends State<LanguageToggle>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: _handleSwitch,
-      child: AnimatedBuilder(
-        animation: _position,
-        builder: (context, _) => _Toggle(
-          activeColor: widget.activeColor,
-          inactiveColor: widget.inactiveColor,
-          trackColor: widget.trackColor,
-          thumbColor: widget.thumbColor,
-          position: _position.value,
+    final enabled = !widget.disabled && !widget.loading;
+    final toggle = Semantics(
+      button: true,
+      label: context.t.v5.a11y.languageToggle,
+      value: widget.value ? 'English' : '한국어',
+      enabled: enabled,
+      onTap: enabled ? _handleSwitch : null,
+      child: GestureDetector(
+        onTap: _handleSwitch,
+        child: AnimatedOpacity(
+          opacity: widget.loading ? 0.65 : 1,
+          duration: const Duration(milliseconds: 150),
+          child: AnimatedBuilder(
+            animation: _position,
+            builder: (context, _) => _Toggle(
+              activeColor: widget.activeColor,
+              inactiveColor: widget.inactiveColor,
+              trackColor: widget.trackColor,
+              thumbColor: widget.thumbColor,
+              position: _position.value,
+            ),
+          ),
         ),
       ),
+    );
+    if (!widget.loading) return toggle;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        toggle,
+        if (UiMode.useV5)
+          const V5LoadingIndicator(size: 22)
+        else
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+          ),
+      ],
     );
   }
 }
@@ -97,23 +128,27 @@ class _Toggle extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, covariant _ToggleRenderBox renderObject) {
+    BuildContext context,
+    covariant _ToggleRenderBox renderObject,
+  ) {
     renderObject
       ..activeColor = activeColor
       ..inactiveColor = inactiveColor
       ..trackColor = trackColor
       ..thumbColor = thumbColor
-      ..position = position;
+      ..position = position
+      ..fontFamily = DefaultTextStyle.of(context).style.fontFamily;
   }
 
   @override
   RenderObject createRenderObject(BuildContext context) => _ToggleRenderBox(
-        activeColor,
-        inactiveColor,
-        trackColor,
-        thumbColor,
-        position,
-      );
+    activeColor,
+    inactiveColor,
+    trackColor,
+    thumbColor,
+    position,
+    DefaultTextStyle.of(context).style.fontFamily,
+  );
 }
 
 class _ToggleRenderBox extends RenderShiftedBox {
@@ -152,18 +187,31 @@ class _ToggleRenderBox extends RenderShiftedBox {
     markNeedsPaint();
   }
 
-  static TextPainter _makeTextPainter(String text, Color color) => TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(
-            color: color,
-            fontSize: 16,
-            leadingDistribution: TextLeadingDistribution.even,
-            height: 1,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      );
+  String? get fontFamily => _fontFamily;
+  String? _fontFamily;
+  set fontFamily(String? value) {
+    if (_fontFamily == value) return;
+    _fontFamily = value;
+    _englishPainter.text = _makeTextSpan('English', inactiveColor);
+    _koreanPainter.text = _makeTextSpan('한국어', inactiveColor);
+    markNeedsLayout();
+  }
+
+  TextSpan _makeTextSpan(String text, Color color) => TextSpan(
+    text: text,
+    style: TextStyle(
+      fontFamily: _fontFamily,
+      color: color,
+      fontSize: 16,
+      leadingDistribution: TextLeadingDistribution.even,
+      height: 1,
+    ),
+  );
+
+  TextPainter _makeTextPainter(String text, Color color) => TextPainter(
+    text: _makeTextSpan(text, color),
+    textDirection: TextDirection.ltr,
+  );
 
   late final _englishPainter = _makeTextPainter('English', inactiveColor);
   late final _koreanPainter = _makeTextPainter('한국어', inactiveColor);
@@ -174,6 +222,7 @@ class _ToggleRenderBox extends RenderShiftedBox {
     this._trackColor,
     this._thumbColor,
     this._position,
+    this._fontFamily,
   ) : super(null);
 
   void _paintTrack(Canvas canvas, Rect rect) {

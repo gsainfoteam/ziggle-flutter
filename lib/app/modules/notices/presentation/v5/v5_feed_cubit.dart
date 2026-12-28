@@ -339,7 +339,15 @@ class V5FeedCubit extends Cubit<V5FeedState> {
     _academicCursor?.removeDeleted(id);
     for (final tab in V5List.values) {
       _requests[tab]?.deletedIds.add(id);
+      final beforeLength = _list(tab).notices.length;
       _update(tab, id, (_) => null);
+      final updated = _list(tab);
+      if (updated.notices.length < beforeLength &&
+          !updated.isLoading &&
+          updated.notices.isEmpty &&
+          updated.total > 0) {
+        unawaited(load(tab));
+      }
     }
   }
 

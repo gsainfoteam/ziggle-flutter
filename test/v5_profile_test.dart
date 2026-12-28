@@ -15,10 +15,12 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart';
 import 'package:ziggle/app/modules/auth/presentation/pages/withdraw_page.dart';
 import 'package:ziggle/app/modules/auth/presentation/v5/v5_withdraw_page.dart';
+import 'package:ziggle/app/modules/common/domain/v5_survey_config.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_banner.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_navigation_bar.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -43,6 +45,7 @@ import 'package:ziggle/app/modules/notices/presentation/v5/v5_written_notices_pa
 import 'package:ziggle/app/modules/notices/presentation/widgets/banner_carousel.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/list_layout.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+import 'package:ziggle/app/modules/user/data/repositories/v5_survey_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/developer_option_repository.dart';
 import 'package:ziggle/app/modules/user/domain/repositories/notification_setting_repository.dart';
@@ -537,6 +540,57 @@ void main() {
   });
 
   testWidgets(
+    'non-release developer actions prepare home survey banner and reset survey state',
+    (tester) async {
+      addTearDown(V5Toast.dismiss);
+      final now = DateTime(2026, 12, 25, 18, 0);
+      final surveyRepo = V5SurveyRepository.inMemory(now: () => now);
+      sl.registerSingleton<V5SurveyRepository>(surveyRepo);
+
+      await surveyRepo.recordV5Session(useV5: true);
+      await surveyRepo.recordPublishedNotice();
+      await surveyRepo.recordBannerDismissed(V5SurveyType.home);
+      await surveyRepo.recordBannerDismissed(V5SurveyType.home);
+      await surveyRepo.recordSurveyCompleted(V5SurveyType.home);
+      await surveyRepo.markRevertShown();
+      expect(surveyRepo.activeBanner(useV5: true), isNull);
+
+      await pump(tester, const V5ProfilePage(), settle: false);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final listFinder = find.byType(ListView);
+      await tester.drag(listFinder, const Offset(0, -600));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('개발용'), findsOneWidget);
+      expect(find.text('홈 설문 배너 바로 보기'), findsOneWidget);
+      expect(find.text('설문 기록 초기화'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('홈 설문 배너 바로 보기'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('홈 설문 배너 바로 보기'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(surveyRepo.activeBanner(useV5: true), V5SurveyType.home);
+      expect(find.text('홈의 전체 탭에서 배너를 확인하세요'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('설문 기록 초기화'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('설문 기록 초기화'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(surveyRepo.activeBanner(useV5: true), isNull);
+      expect(surveyRepo.snapshot.revertShown, isFalse);
+      expect(find.text('설문 기록을 초기화했어요'), findsOneWidget);
+
+      // Drain toast display + exit animation timer cleanly.
+      await tester.pump(const Duration(seconds: 3));
+    },
+  );
+
+  testWidgets(
     'My Notices from v5 profile opens V5WrittenNoticesPage without banners and syncs detail changes',
     (tester) async {
       final notice = NoticeEntity.mock(
@@ -563,6 +617,7 @@ void main() {
       expect(find.byType(ListPage), findsNothing);
       expect(find.byType(ListLayout), findsNothing);
       expect(find.byType(BannerCarousel), findsNothing);
+      expect(find.byType(V5SurveyBanner), findsNothing);
       // No category chips in written notices list.
       expect(find.text('전체'), findsNothing);
       expect(find.text('모집'), findsNothing);
@@ -659,6 +714,7 @@ void main() {
 
       expect(find.byType(V5WrittenNoticesPage), findsOneWidget);
       expect(find.byType(BannerCarousel), findsNothing);
+      expect(find.byType(V5SurveyBanner), findsNothing);
       expect(find.text('아직 쓴 공지가 없어요'), findsOneWidget);
       expect(find.text('작성 탭에서 첫 공지를 올려 보세요'), findsOneWidget);
       expect(notices.requestedTypes, [NoticeType.written]);

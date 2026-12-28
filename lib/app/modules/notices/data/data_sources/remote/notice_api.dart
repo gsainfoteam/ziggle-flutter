@@ -38,6 +38,7 @@ abstract class NoticeApi {
   Future<NoticeModel> modifyNotice(
     @Path('id') int id,
     @Body() ModifyNoticeModel model,
+    @Query('lang') String? lang,
   );
 
   @DELETE('{id}')

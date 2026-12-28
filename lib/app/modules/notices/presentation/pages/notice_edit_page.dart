@@ -13,6 +13,7 @@ import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/extensions/publish_issue.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/deadline_selector.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/edit_deadline.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -53,9 +54,10 @@ class _NoticeEditPageState extends State<NoticeEditPage>
     ));
     final state = await blocker;
     if (!context.mounted) return;
-    context.read<NoticeBloc>().add(const NoticeEvent.getFull());
     state.mapOrNull(
       done: (state) {
+        context.read<NoticeBloc>().add(NoticeEvent.edited(state.notice));
+        context.showPublishIssue(state.issue);
         context.maybePop();
       },
       error: (state) => context.showToast(state.error, statusCode: state.statusCode),
@@ -95,8 +97,18 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                   alreadyPassed: state.entity!.isPublished,
                 ),
                 const SizedBox(height: 25),
+                if (state.isFullFailed) ...[
+                  ZiggleButton.cta(
+                    emphasize: false,
+                    onPressed: () => context
+                        .read<NoticeBloc>()
+                        .add(const NoticeEvent.getFull()),
+                    child: Text(context.t.v5.retry),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 _ActionButton(
-                  disabled: !state.isLoaded || state.entity!.isPublished,
+                  disabled: !state.isFull || state.entity!.isPublished,
                   icon: Assets.icons.body,
                   title: context.t.notice.edit.editBody,
                   onPressed: () {
@@ -107,7 +119,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded ||
+                  disabled: !state.isFull ||
                       state.entity!.contents[Language.en] != null,
                   icon: Assets.icons.language,
                   title: context.t.notice.edit.addEnglish,
@@ -119,7 +131,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded,
+                  disabled: !state.isFull,
                   icon: Assets.icons.add,
                   title: context.t.notice.edit.additional.title,
                   onPressed: () {
@@ -131,7 +143,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded || state.entity!.deadline == null,
+                  disabled: !state.isFull || state.entity!.deadline == null,
                   icon: Assets.icons.clock,
                   title: context.t.notice.additional.deadline,
                   onPressed: () {

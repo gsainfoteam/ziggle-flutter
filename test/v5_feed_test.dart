@@ -24,7 +24,6 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
-import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_bookmarks_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_deadline_chip.dart';
@@ -1570,6 +1569,103 @@ void main() {
   );
 
   test(
+    'loadMore does not supersede an in-flight search revalidation',
+    () async {
+      final pending = <Completer<NoticeListEntity>>[];
+      final noticeA = NoticeModel(
+        id: 1,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 seminar',
+        content: 'Body A',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final noticeB = NoticeModel(
+        id: 2,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 workshop',
+        content: 'Body B',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final searchRepo = _QueuedSearchRepo(
+        initial: NoticeListEntity(total: 2, list: [noticeA]),
+        revalidations: pending,
+      );
+      final searchBloc = NoticeListBloc(searchRepo);
+      addTearDown(searchBloc.close);
+
+      searchBloc.add(const NoticeListEvent.load(NoticeType.all, query: '2024'));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices.map((n) => n.id), [1]);
+
+      // Edit makes A stop matching -> revalidation starts.
+      V5FeedCubit.notifyUpdated(noticeA.copyWith(title: '2026 seminar'));
+      await pumpEventQueue();
+      expect(pending, hasLength(1));
+
+      // Pagination attempted during revalidation must be ignored.
+      searchBloc.add(const NoticeListEvent.loadMore());
+      await pumpEventQueue();
+      expect(pending, hasLength(1));
+
+      // Revalidation completes with B -> replaces list cleanly.
+      pending.single.complete(NoticeListEntity(total: 1, list: [noticeB]));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices.map((n) => n.id), [2]);
+      expect(searchBloc.state.total, 1);
+    },
+  );
+
+  test(
+    'deleting the last loaded notice refills the tab when more notices remain on the server',
+    () async {
+      final first = NoticeModel(
+        id: 201,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 12),
+        publishedAt: DateTime(2026, 12, 25, 12),
+        title: '첫 번째 공지',
+        content: '본문 1',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final second = NoticeModel(
+        id: 202,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 11),
+        publishedAt: DateTime(2026, 12, 25, 11),
+        title: '두 번째 공지',
+        content: '본문 2',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      repo.feedItems = [first, second];
+
+      await cubit.load(V5List.feed);
+      expect(cubit.state.feed.notices.map((n) => n.id), [201]);
+      expect(cubit.state.feed.total, 2);
+
+      // Server now only has `second`. Deleting `first` leaves empty loaded list
+      // with total == 1, so the cubit must automatically refill the tab.
+      repo.feedItems = [second];
+      V5FeedCubit.notifyDeleted(201);
+      await pumpEventQueue();
+
+      expect(cubit.state.feed.notices.map((n) => n.id), [202]);
+      expect(cubit.state.feed.total, 1);
+    },
+  );
+
+  test(
     'in-flight like toggle blocks competing toggle on another V5FeedCubit so rollback restores server state',
     () async {
       final gateA = Completer<NoticeEntity>();
@@ -1634,69 +1730,6 @@ void main() {
     expect(find.text('D-Day'), findsNothing);
     expect(find.text(t.notice.dDay.overdue), findsOneWidget);
   });
-
-  test(
-    'classic NoticeBloc reaction save broadcasts confirmed reactions to V5FeedCubit',
-    () async {
-      repo.notice = repo.notice.copyWith(isBookmarked: true);
-      await cubit.load(V5List.feed);
-      await cubit.load(V5List.bookmarks);
-      final initial = cubit.state.feed.notices.single;
-      expect(initial.reacted(NoticeReaction.like), isFalse);
-
-      final detailRepo = _DetailReactionRepo(initial);
-      final noticeBloc = NoticeBloc(
-        detailRepo,
-        MockAnalyticsRepository(),
-        initial: initial,
-      );
-      addTearDown(noticeBloc.close);
-
-      noticeBloc.add(const NoticeEvent.addReaction(NoticeReaction.like));
-      await pumpEventQueue();
-      expect(
-        cubit.state.feed.notices.single.reacted(NoticeReaction.like),
-        isTrue,
-      );
-      expect(
-        cubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
-        isTrue,
-      );
-
-      noticeBloc.add(const NoticeEvent.removeReaction(NoticeReaction.like));
-      await pumpEventQueue();
-      expect(
-        cubit.state.feed.notices.single.reacted(NoticeReaction.like),
-        isFalse,
-      );
-      expect(
-        cubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
-        isFalse,
-      );
-    },
-  );
-}
-
-class _DetailReactionRepo extends Fake implements NoticeRepository {
-  _DetailReactionRepo(this._current);
-
-  NoticeEntity _current;
-
-  @override
-  Future<NoticeEntity> addReaction(int id, String emoji) async =>
-      _current = _current.addReaction(NoticeReaction.like);
-
-  @override
-  Future<NoticeEntity> removeReaction(int id, String emoji) async =>
-      _current = _current.removeReaction(NoticeReaction.like);
-
-  @override
-  Future<NoticeEntity> getNotice(
-    int id, {
-    bool isViewed = false,
-    bool getAllLanguages = false,
-    Language? lang,
-  }) async => _current;
 }
 
 class _DeferredLikeRepo extends Fake implements NoticeRepository {

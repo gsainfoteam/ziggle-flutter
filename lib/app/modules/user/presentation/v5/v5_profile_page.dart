@@ -1,13 +1,21 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher_string.dart';
+import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/domain/v5_survey_config.dart';
+import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_sheet.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/user/data/repositories/v5_survey_repository.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
@@ -153,6 +161,55 @@ class V5ProfilePage extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (!kReleaseMode) ...[
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: Text(
+                      '개발용',
+                      style: V5.caption12.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: V5.gray500,
+                      ),
+                    ),
+                  ),
+                  V5MenuCard(
+                    rows: [
+                      V5MenuRow(
+                        icon: icons.feedback,
+                        title: '홈 설문 배너 바로 보기',
+                        trailing: const V5Chevron(),
+                        onTap: () async {
+                          V5Haptics.selection();
+                          final repo = sl.maybeGet<V5SurveyRepository>();
+                          if (repo == null) return;
+                          await repo.debugPrepareHomeBanner();
+                          if (!context.mounted) return;
+                          context.showToast(
+                            '홈의 전체 탭에서 배너를 확인하세요',
+                            type: ToastType.success,
+                          );
+                        },
+                      ),
+                      V5MenuRow(
+                        icon: icons.settings,
+                        title: '설문 기록 초기화',
+                        trailing: const V5Chevron(),
+                        onTap: () async {
+                          V5Haptics.selection();
+                          final repo = sl.maybeGet<V5SurveyRepository>();
+                          if (repo == null) return;
+                          await repo.debugResetAll(useV5: UiMode.useV5);
+                          if (!context.mounted) return;
+                          context.showToast(
+                            '설문 기록을 초기화했어요',
+                            type: ToastType.success,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -165,9 +222,12 @@ class V5ProfilePage extends StatelessWidget {
 class V5UiModeCard extends StatelessWidget {
   const V5UiModeCard({super.key});
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildCard(BuildContext context, V5SurveyRepository? surveyRepo) {
     final useV5 = UiMode.useV5;
+    final profileSurvey = context.t.v5.survey.profile;
+    final showWriteFeedback =
+        useV5 && (surveyRepo?.canShowWriteProfileEntry ?? false);
+
     return V5MenuCard(
       rows: [
         V5MenuRow(
@@ -180,7 +240,51 @@ class V5UiModeCard extends StatelessWidget {
             UiMode.change(context, !useV5);
           },
         ),
+        if (useV5)
+          V5MenuRow(
+            icon: Assets.icons.v5.feedback,
+            title: profileSurvey.homeTitle,
+            subtitle: profileSurvey.homeSubtitle,
+            trailing: const V5Chevron(),
+            onTap: () {
+              V5Haptics.selection();
+              unawaited(
+                showV5FeedbackSurveySheet(
+                  context,
+                  survey: V5SurveyType.home,
+                  entry: V5SurveyEntry.profile,
+                ),
+              );
+            },
+          ),
+        if (showWriteFeedback)
+          V5MenuRow(
+            icon: Assets.icons.v5.feedback,
+            title: profileSurvey.writeTitle,
+            subtitle: profileSurvey.writeSubtitle,
+            trailing: const V5Chevron(),
+            onTap: () {
+              V5Haptics.selection();
+              unawaited(
+                showV5FeedbackSurveySheet(
+                  context,
+                  survey: V5SurveyType.write,
+                  entry: V5SurveyEntry.profile,
+                ),
+              );
+            },
+          ),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surveyRepo = sl.maybeGet<V5SurveyRepository>();
+    if (surveyRepo == null) return _buildCard(context, null);
+    return ListenableBuilder(
+      listenable: surveyRepo,
+      builder: (context, _) => _buildCard(context, surveyRepo),
     );
   }
 }

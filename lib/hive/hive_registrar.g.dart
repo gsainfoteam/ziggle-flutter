@@ -11,6 +11,7 @@ extension HiveRegistrar on HiveInterface {
     registerAdapter(NoticeTypeAdapter());
     registerAdapter(NoticeWriteDraftModelAdapter());
     registerAdapter(SettingModelAdapter());
+    registerAdapter(V5SurveyStateModelAdapter());
   }
 }
 
@@ -20,5 +21,6 @@ extension IsolatedHiveRegistrar on IsolatedHiveInterface {
     registerAdapter(NoticeTypeAdapter());
     registerAdapter(NoticeWriteDraftModelAdapter());
     registerAdapter(SettingModelAdapter());
+    registerAdapter(V5SurveyStateModelAdapter());
   }
 }

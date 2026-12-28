@@ -8,11 +8,13 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_experience_sheet.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_sheet.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_tabs.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_navigation_bar.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/user/data/repositories/hive_setting_repository.dart';
+import 'package:ziggle/app/modules/user/data/repositories/v5_survey_repository.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/app/values/palette.dart';
@@ -58,9 +60,31 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
 
   bool get _isCurrentRoute => ModalRoute.isCurrentOf(context) ?? true;
 
+  Future<bool> _maybeShowRevertSurvey() async {
+    if (_useV5 || !mounted || _promptOpen || !_isCurrentRoute) return false;
+    final surveyRepo = sl.maybeGet<V5SurveyRepository>();
+    if (surveyRepo == null || !surveyRepo.consumePendingRevertPrompt()) {
+      return false;
+    }
+    _promptOpen = true;
+    try {
+      await showV5RevertSurveySheet(context);
+    } finally {
+      _promptOpen = false;
+    }
+    return true;
+  }
+
   Future<void> _maybeShowV5ExperiencePrompt() async {
-    if (!mounted || _promptOpen || _v5PromptChecked || !_isCurrentRoute) return;
+    if (!mounted || _promptOpen || !_isCurrentRoute) return;
+    final checkExperience = !_v5PromptChecked;
     _v5PromptChecked = true;
+
+    if (await _maybeShowRevertSurvey() || !checkExperience || !mounted) return;
+    if (_promptOpen || !_isCurrentRoute) {
+      _v5PromptChecked = false;
+      return;
+    }
 
     final settings = sl.maybeGet<HiveSettingRepository>();
     if (settings == null || settings.v5PromptShown) return;

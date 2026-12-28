@@ -15,11 +15,13 @@ sealed class NoticeWriteDraftEntity with _$NoticeWriteDraftEntity {
     @Default({}) Map<Language, String> titles,
     @Default({}) Map<Language, String> bodies,
     @Default([]) List<File> images,
+    @Default(false) bool aiTranslated,
     NoticeType? type,
     @Default([]) List<String> tags,
     DateTime? deadline,
     NoticeGroupEntity? group,
     @Default({}) Map<Language, String> additionalContent,
+    int? publishedNoticeId,
   }) = _NoticeWriteDraftEntity;
 
   bool get isValid =>

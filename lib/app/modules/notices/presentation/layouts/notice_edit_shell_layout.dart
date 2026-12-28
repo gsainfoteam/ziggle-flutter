@@ -23,8 +23,15 @@ class _NoticeEditShellLayoutState extends State<NoticeEditShellLayout> {
 
   @override
   Widget build(BuildContext context) {
+    final noticeId = context.read<NoticeBloc>().state.entity?.id;
     return BlocProvider(
-      create: (_) => sl<NoticeWriteBloc>(),
+      create: (_) {
+        final bloc = sl<NoticeWriteBloc>();
+        if (noticeId != null) {
+          bloc.add(NoticeWriteEvent.init(noticeId: noticeId));
+        }
+        return bloc;
+      },
       child: BlocListener<NoticeBloc, NoticeState>(
         listener: (context, state) => state.mapOrNull(
           error: (error) => context.showToast(error.message, statusCode: error.statusCode),
