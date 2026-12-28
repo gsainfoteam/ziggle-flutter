@@ -79,7 +79,7 @@ class V5ExperienceSheet extends StatelessWidget {
               spacing: 10,
               children: [
                 _HighlightRow(
-                  icon: Assets.icons.v5.edit,
+                  icon: Assets.icons.v5.home,
                   label: prompt.highlightWrite,
                 ),
                 _HighlightRow(

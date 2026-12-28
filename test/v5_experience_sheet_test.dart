@@ -209,7 +209,7 @@ void main() {
 
     expect(find.byType(V5ExperienceSheet), findsOneWidget);
     expect(find.text('새로운 UI를 시험해 보시겠어요?'), findsOneWidget);
-    expect(find.text('새로워진 공지 작성'), findsOneWidget);
+    expect(find.text('새로워진 피드와 하단 탭 바'), findsOneWidget);
     expect(find.text('북마크 탭에서 저장한 공지 모아 보기'), findsOneWidget);
     expect(find.text('새 UI 사용해 보기'), findsOneWidget);
     expect(find.text('다음에 할게요'), findsOneWidget);
@@ -413,13 +413,23 @@ void main() {
       AppLocale.jp: '設定',
       AppLocale.ru: 'Настройках',
     };
+    const staleEditor = {
+      AppLocale.ko: '작성',
+      AppLocale.en: 'editor',
+      AppLocale.jp: '作成',
+      AppLocale.ru: 'редактор',
+    };
     for (final locale in AppLocale.values) {
-      final prompt = (await locale.build()).v5.prompt;
+      final v5 = (await locale.build()).v5;
+      final prompt = v5.prompt;
+      expect(v5.newUiHint, isNot(contains(staleEditor[locale]!)));
       expect(prompt.badge, isNotEmpty);
       expect(prompt.title, isNotEmpty);
       expect(prompt.description, contains(expectedMyInfo[locale]!));
       expect(prompt.description, isNot(contains(staleSettings[locale]!)));
+      expect(prompt.description, isNot(contains(staleEditor[locale]!)));
       expect(prompt.highlightWrite, isNotEmpty);
+      expect(prompt.highlightWrite, isNot(contains(staleEditor[locale]!)));
       expect(prompt.highlightBookmark, isNotEmpty);
       expect(prompt.tryNow, isNotEmpty);
       expect(prompt.later, isNotEmpty);
