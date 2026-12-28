@@ -1055,6 +1055,66 @@ void main() {
   });
 
   testWidgets(
+    'search results remove deleted notices, reflect edits, and revalidate query matches',
+    (tester) async {
+      await tester.pumpWidget(app(const V5SearchPage()));
+      await tester.enterText(find.byType(TextField), '2024');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('2024 seminar'), findsOneWidget);
+
+      // 1) Updating title so it still matches query updates the row immediately
+      // and keeps it after silent revalidation.
+      final renamedStillMatching = NoticeModel(
+        id: repo.notice.id,
+        views: 0,
+        createdAt: repo.notice.createdAt,
+        publishedAt: repo.notice.publishedAt,
+        title: '2024 workshop',
+        content: '<p>Updated</p>',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      repo.notice = renamedStillMatching;
+      V5FeedCubit.notifyUpdated(renamedStillMatching);
+      await tester.pumpAndSettle();
+      expect(find.text('2024 workshop'), findsOneWidget);
+      expect(find.text('2024 seminar'), findsNothing);
+
+      // 2) If silent revalidation fails, the in-place updated item stays visible.
+      final offlineUpdate = renamedStillMatching.copyWith(
+        title: '2024 offline edit',
+      );
+      repo.failList = true;
+      V5FeedCubit.notifyUpdated(offlineUpdate);
+      await tester.pumpAndSettle();
+      expect(find.text('2024 offline edit'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '다시 시도'), findsNothing);
+      repo.failList = false;
+
+      // 3) Updating title so it no longer matches the search query drops it on revalidation.
+      final nonMatching = renamedStillMatching.copyWith(title: '2026 retreat');
+      repo.notice = nonMatching;
+      V5FeedCubit.notifyUpdated(nonMatching);
+      await tester.pumpAndSettle();
+      expect(find.text('2026 retreat'), findsNothing);
+      expect(find.text('‘2024’에 대한 검색 결과가 없어요'), findsOneWidget);
+
+      // 4) Search for the new title, then delete it -> removed immediately and shows empty state.
+      await tester.enterText(find.byType(TextField), '2026');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('2026 retreat'), findsOneWidget);
+
+      V5FeedCubit.notifyDeleted(nonMatching.id);
+      await tester.pumpAndSettle();
+      expect(find.text('2026 retreat'), findsNothing);
+      expect(find.text('‘2026’에 대한 검색 결과가 없어요'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'retry button after failed pagination keeps page 1 and retries load(more: true)',
     (tester) async {
       final first = NoticeModel(
