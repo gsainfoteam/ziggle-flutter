@@ -264,11 +264,11 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       };
 
   @override
-  Future<void> close() async {
-    await _deletedSub.cancel();
-    await _updatedSub.cancel();
-    return super.close();
-  }
+  Future<void> close() => Future.wait([
+    _deletedSub.cancel(),
+    _updatedSub.cancel(),
+    super.close(),
+  ]);
 
   static Future<void> refresh(BuildContext context) async {
     final bloc = context.read<NoticeListBloc>();
