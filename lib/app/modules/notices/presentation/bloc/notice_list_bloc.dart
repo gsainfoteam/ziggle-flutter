@@ -22,6 +22,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
   String? query;
   int _generation = 0;
   int? _revalidationGeneration;
+  bool _failedLoadMore = false;
   final _pendingDeletedIds = <int>{};
   final _pendingUpdated = <int, NoticeEntity>{};
   late final StreamSubscription<int> _deletedSub;
@@ -37,6 +38,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     on<_SearchEvent>((event, emit) async {
       final generation = ++_generation;
       _revalidationGeneration = null;
+      _failedLoadMore = false;
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
       try {
@@ -75,6 +77,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       if (type == null) return;
       final generation = ++_generation;
       _revalidationGeneration = null;
+      _failedLoadMore = false;
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
       try {
@@ -111,7 +114,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     on<_LoadMore>((event, emit) async {
       final type = _type;
       if (type == null ||
-          state is! _Loaded ||
+          (state is! _Loaded && !(_failedLoadMore && state is _Error)) ||
           _revalidationGeneration != null) {
         return;
       }
@@ -119,7 +122,10 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
       try {
-        if (state.notices.length >= state.total) return;
+        if (state.notices.length >= state.total) {
+          _failedLoadMore = false;
+          return;
+        }
         emit(_Loading(notices: state.notices, total: state.total));
         final notices = await _repository.getNotices(
           type: type,
@@ -128,6 +134,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           groupId: type == NoticeType.group ? query : null,
         );
         if (generation != _generation) return;
+        _failedLoadMore = false;
         final existing = {
           for (final n in state.notices)
             if (!_pendingDeletedIds.contains(n.id))
@@ -145,6 +152,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         );
       } catch (e) {
         if (generation != _generation) return;
+        _failedLoadMore = true;
         emit(
           NoticeListState.error(
             e.toString(),
@@ -316,6 +324,17 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     final bloc = context.read<NoticeListBloc>();
     final blocker = bloc.stream.firstWhere((state) => !state.isLoading);
     bloc.add(const NoticeListEvent.loadMore());
+    await blocker;
+  }
+
+  static Future<void> retry(BuildContext context) async {
+    final bloc = context.read<NoticeListBloc>();
+    final blocker = bloc.stream.firstWhere((state) => !state.isLoading);
+    bloc.add(
+      bloc._failedLoadMore
+          ? const NoticeListEvent.loadMore()
+          : const NoticeListEvent.refresh(),
+    );
     await blocker;
   }
 }

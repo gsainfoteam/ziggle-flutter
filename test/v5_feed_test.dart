@@ -537,6 +537,11 @@ void main() {
       repo.failList = false;
       await tester.tap(retry);
       await tester.pumpAndSettle();
+      expect(repo.calls.last, (
+        NoticeType.all,
+        label == 'pagination' ? 1 : null,
+        '2024',
+      ));
       expect(result, findsOneWidget);
       expect(retry, findsNothing);
     });
