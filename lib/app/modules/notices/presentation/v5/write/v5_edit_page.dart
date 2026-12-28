@@ -82,8 +82,8 @@ class V5EditPage extends StatelessWidget {
     final t = context.t.v5.compose;
     final icons = Assets.icons.v5;
     final editing = context.t.notice.edit;
-    final ready = read.isLoaded && !state.isLoading;
-    final failed = read.mapOrNull(error: (_) => true) ?? false;
+    final ready = read.isFull && !state.isLoading;
+    final failed = read.isFullFailed;
     final due = notice?.currentDeadline;
     final changed = state.draft.deadline;
     return BlocListener<NoticeWriteBloc, NoticeWriteState>(

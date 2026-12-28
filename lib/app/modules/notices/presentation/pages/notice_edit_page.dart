@@ -98,7 +98,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 25),
                 _ActionButton(
-                  disabled: !state.isLoaded || state.entity!.isPublished,
+                  disabled: !state.isFull || state.entity!.isPublished,
                   icon: Assets.icons.body,
                   title: context.t.notice.edit.editBody,
                   onPressed: () {
@@ -109,7 +109,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded ||
+                  disabled: !state.isFull ||
                       state.entity!.contents[Language.en] != null,
                   icon: Assets.icons.language,
                   title: context.t.notice.edit.addEnglish,
@@ -121,7 +121,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded,
+                  disabled: !state.isFull,
                   icon: Assets.icons.add,
                   title: context.t.notice.edit.additional.title,
                   onPressed: () {
@@ -133,7 +133,7 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
-                  disabled: !state.isLoaded || state.entity!.deadline == null,
+                  disabled: !state.isFull || state.entity!.deadline == null,
                   icon: Assets.icons.clock,
                   title: context.t.notice.additional.deadline,
                   onPressed: () {

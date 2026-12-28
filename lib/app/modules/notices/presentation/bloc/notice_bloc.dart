@@ -29,6 +29,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
   /// Reactions the server last confirmed while changes are still pending.
   List<NoticeReactionEntity>? _savedReactions;
   Future<void> _reactionQueue = Future<void>.value();
+  int _fullSeq = 0;
 
   NoticeEntity _applyOverrides(NoticeEntity notice) {
     if (_bookmarkOverride == null && _reactionsOverride == null) return notice;
@@ -65,9 +66,12 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
           event.entity.id,
           isViewed: true,
         );
-        emit(_Loaded(_applyOverrides(loaded)));
+        _emitSingle(emit, loaded);
       } catch (e) {
-        emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
+        // A full load started meanwhile and reports its own result.
+        if (state case _Loaded(full: FullNotice.notLoaded)) {
+          emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
+        }
       }
     });
     on<_SendNotification>((event, emit) async {
@@ -127,37 +131,53 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     on<_GetFull>((event, emit) async {
       final current = state.entity;
       if (current == null) return;
+      final seq = ++_fullSeq;
       try {
         emit(_Loading(current));
-        final notice = _applyOverrides(
-          await _repository.getNotice(current.id, getAllLanguages: true),
+        final loaded = await _repository.getNotice(
+          current.id,
+          getAllLanguages: true,
         );
+        if (seq != _fullSeq) return;
+        final notice = _applyOverrides(loaded);
         V5FeedCubit.notifyUpdated(notice);
-        emit(_Loaded(notice));
+        emit(_Loaded(notice, full: FullNotice.loaded));
       } catch (e) {
-        // Stay in the error state: [current] may lack some languages.
+        if (seq != _fullSeq) return;
+        final entity = state.entity ?? current;
         emit(
           NoticeState.error(
             e.toString(),
             statusCode: e.statusCode,
-            entity: current,
+            entity: entity,
           ),
         );
+        emit(_Loaded(entity, full: FullNotice.failed));
       }
     });
-    on<_Edited>((event, emit) => emit(_Loaded(_applyOverrides(event.notice))));
+    on<_Edited>((event, emit) {
+      _fullSeq++;
+      emit(_Loaded(_applyOverrides(event.notice), full: FullNotice.loaded));
+    });
     on<_SetBookmark>((event, emit) {
       final entity = state.entity;
       if (entity == null) return;
       _bookmarkOverride = event.bookmarked;
-      emit(_Loaded(entity.copyWith(isBookmarked: event.bookmarked)));
+      emit(state.withEntity(entity.copyWith(isBookmarked: event.bookmarked)));
     });
     on<_SyncReactions>((event, emit) {
       final entity = state.entity;
       if (entity == null) return;
       _reactionsOverride = event.reactions;
-      emit(_Loaded(entity.copyWith(reactions: event.reactions)));
+      emit(state.withEntity(entity.copyWith(reactions: event.reactions)));
     });
+  }
+
+  /// Shows a notice loaded in one language, unless every language is already
+  /// there: the response would take the others away from an open editor.
+  void _emitSingle(Emitter<NoticeState> emit, NoticeEntity notice) {
+    if (state.isFull || state.isDeleted) return;
+    emit(state.withEntity(_applyOverrides(notice)));
   }
 
   Future<void> _changeReaction(
@@ -173,7 +193,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         ? current.addReaction(reaction)
         : current.removeReaction(reaction);
     _reactionsOverride = optimistic.reactions;
-    emit(_Loaded(optimistic));
+    emit(state.withEntity(optimistic));
     V5FeedCubit.notifyReactions(current.id, optimistic.reactions, source: this);
 
     final previous = _reactionQueue;
@@ -196,6 +216,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       final restored = (state.entity ?? current).copyWith(
         reactions: previousReactions,
       );
+      final next = state.withEntity(restored);
       emit(
         NoticeState.error(
           error.toString(),
@@ -203,7 +224,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
           entity: restored,
         ),
       );
-      emit(_Loaded(restored));
+      emit(next);
       return;
     }
     gate.complete();
@@ -215,11 +236,12 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     _savedReactions = null;
     _reactionsOverride = saved.reactions;
     V5FeedCubit.notifyReactions(current.id, saved.reactions, source: this);
-    emit(_Loaded(_applyOverrides(state.entity ?? current)));
+    emit(state.withEntity(_applyOverrides(state.entity ?? current)));
+    if (state.isFull) return;
     try {
       final refreshed = await _repository.getNotice(current.id);
       if (seq != _reactionSeq) return;
-      emit(_Loaded(_applyOverrides(refreshed)));
+      _emitSingle(emit, refreshed);
     } catch (_) {
       // The reaction is already saved. Keep the confirmed state on refresh failure.
     }
@@ -267,11 +289,17 @@ sealed class NoticeEvent with _$NoticeEvent {
   ) = _SyncReactions;
 }
 
+/// Whether every language of the notice is loaded. Editing needs all of them.
+enum FullNotice { notLoaded, failed, loaded }
+
 @freezed
 sealed class NoticeState with _$NoticeState {
   const NoticeState._();
   const factory NoticeState.initial() = _Initial;
-  const factory NoticeState.loaded(NoticeEntity entity) = _Loaded;
+  const factory NoticeState.loaded(
+    NoticeEntity entity, {
+    @Default(FullNotice.notLoaded) FullNotice full,
+  }) = _Loaded;
   const factory NoticeState.loading(NoticeEntity entity) = _Loading;
   const factory NoticeState.deleted() = _Deleted;
   const factory NoticeState.error(
@@ -286,5 +314,15 @@ sealed class NoticeState with _$NoticeState {
     error: (state) => state.entity,
   );
   bool get isLoaded => this is _Loaded;
+  bool get isFull => _full == FullNotice.loaded;
+  bool get isFullFailed => _full == FullNotice.failed;
+  FullNotice? get _full => mapOrNull(loaded: (state) => state.full);
+
+  /// The same state showing [entity].
+  NoticeState withEntity(NoticeEntity entity) => maybeMap(
+    loaded: (state) => state.copyWith(entity: entity),
+    loading: (state) => state.copyWith(entity: entity),
+    orElse: () => _Loaded(entity),
+  );
   bool get isDeleted => this is _Deleted;
 }

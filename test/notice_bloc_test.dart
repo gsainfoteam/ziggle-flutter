@@ -1,0 +1,143 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
+import 'package:ziggle/app/modules/core/domain/enums/language.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
+import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
+import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
+
+NoticeEntity _notice(String content) =>
+    NoticeEntity.mock(id: 42, createdAt: DateTime(2026), title: '', content: content);
+
+class _Repository extends Fake implements NoticeRepository {
+  final single = <Completer<NoticeEntity>>[];
+  final full = <Completer<NoticeEntity>>[];
+
+  @override
+  Future<NoticeEntity> getNotice(
+    int id, {
+    bool isViewed = false,
+    bool getAllLanguages = false,
+    Language? lang,
+  }) {
+    final response = Completer<NoticeEntity>();
+    (getAllLanguages ? full : single).add(response);
+    return response.future;
+  }
+
+  @override
+  Future<NoticeEntity> addReaction(int id, String emoji) async =>
+      _notice('reaction').addReaction(NoticeReaction.like);
+
+  @override
+  Future<void> deleteNotice(int id) async {}
+}
+
+void main() {
+  late _Repository repo;
+  late NoticeBloc bloc;
+
+  setUp(() {
+    repo = _Repository();
+    bloc = NoticeBloc(repo, MockAnalyticsRepository(), initial: _notice('feed'));
+    addTearDown(bloc.close);
+  });
+
+  String? content() => bloc.state.entity?.contents.current;
+
+  Future<void> openEditorBeforeDetailLoads() {
+    bloc
+      ..add(NoticeEvent.load(_notice('feed')))
+      ..add(const NoticeEvent.getFull());
+    return pumpEventQueue();
+  }
+
+  test('a late detail response does not replace the loaded languages', () async {
+    await openEditorBeforeDetailLoads();
+    repo.full.single.complete(_notice('full'));
+    await pumpEventQueue();
+    expect(bloc.state.isFull, isTrue);
+
+    repo.single.single.complete(_notice('single'));
+    await pumpEventQueue();
+    expect(bloc.state.isFull, isTrue);
+    expect(content(), 'full');
+  });
+
+  test('an early detail response does not make the editor ready', () async {
+    await openEditorBeforeDetailLoads();
+    repo.single.single.complete(_notice('single'));
+    await pumpEventQueue();
+    expect(content(), 'single');
+    expect(bloc.state.isFull, isFalse);
+
+    repo.full.single.completeError(StateError('offline'));
+    await pumpEventQueue();
+    expect(bloc.state.isFullFailed, isTrue);
+    expect(content(), 'single');
+  });
+
+  test('a late detail response keeps offering to load every language', () async {
+    await openEditorBeforeDetailLoads();
+    repo.full.single.completeError(StateError('offline'));
+    await pumpEventQueue();
+    repo.single.single.complete(_notice('single'));
+    await pumpEventQueue();
+    expect(bloc.state.isFullFailed, isTrue);
+    expect(content(), 'single');
+  });
+
+  test('a late detail failure leaves the loaded languages alone', () async {
+    await openEditorBeforeDetailLoads();
+    repo.full.single.complete(_notice('full'));
+    await pumpEventQueue();
+    repo.single.single.completeError(StateError('offline'));
+    await pumpEventQueue();
+    expect(bloc.state.isFull, isTrue);
+    expect(content(), 'full');
+  });
+
+  test('reactions and bookmarks do not make the editor ready', () async {
+    bloc.add(const NoticeEvent.getFull());
+    await pumpEventQueue();
+    bloc
+      ..add(const NoticeEvent.setBookmark(true))
+      ..add(const NoticeEvent.addReaction(NoticeReaction.like));
+    await pumpEventQueue();
+    expect(bloc.state.isFull, isFalse);
+    expect(bloc.state.entity?.isBookmarked, isTrue);
+
+    repo.full.single.complete(_notice('full'));
+    await pumpEventQueue();
+    for (final response in repo.single) {
+      response.complete(_notice('single'));
+    }
+    await pumpEventQueue();
+    expect(bloc.state.isFull, isTrue);
+    expect(content(), 'full');
+    expect(bloc.state.entity?.isBookmarked, isTrue);
+    expect(bloc.state.entity?.reacted(NoticeReaction.like), isTrue);
+  });
+
+  test('an older full response does not undo an edit', () async {
+    bloc.add(const NoticeEvent.getFull());
+    await pumpEventQueue();
+    bloc.add(NoticeEvent.edited(_notice('edited')));
+    await pumpEventQueue();
+    repo.full.single.complete(_notice('full'));
+    await pumpEventQueue();
+    expect(content(), 'edited');
+  });
+
+  test('a late detail response does not bring back a deleted notice', () async {
+    bloc.add(NoticeEvent.load(_notice('feed')));
+    await pumpEventQueue();
+    bloc.add(const NoticeEvent.delete());
+    await pumpEventQueue();
+    repo.single.single.complete(_notice('single'));
+    await pumpEventQueue();
+    expect(bloc.state.isDeleted, isTrue);
+  });
+}
