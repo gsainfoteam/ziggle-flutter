@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/cupertino.dart' hide CupertinoSheetRoute;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sheet/route.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/auth/presentation/v5/v5_login_page.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_splash_page.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -13,12 +17,33 @@ class AppRouter extends RootStackRouter {
   /// 스플래시를 최소한 이만큼은 보여 줘서 로고가 깜빡이고 사라지지 않게 한다.
   static const splashMinimum = Duration(seconds: 1);
 
+  /// v5 스플래시 애니메이션(2.4초)은 초기화가 먼저 끝나도 끝까지 재생한다.
+  static const v5SplashMinimum = V5SplashPage.duration;
+
   Timer? _splashTimer;
   bool _splashMinimumPassed = false;
+  bool _leavingV5Splash = false;
+  bool _replayingSplash = false;
 
   /// 스플래시를 벗어났는지. 그 전에 들어온 링크는 [_pendingLink]에 둔다.
   bool _splashLeft = false;
   String? _pendingLink;
+
+  /// 새 UI(v5)로 전환할 때 [V5SplashPage]를 한 번 재생한 뒤 홈으로 페이드한다.
+  void replayV5Splash() {
+    _splashTimer?.cancel();
+    _splashTimer = null;
+    _splashMinimumPassed = false;
+    _splashLeft = false;
+    _replayingSplash = true;
+    unawaited(replaceAll([const SplashRoute()], updateExistingRoutes: false));
+  }
+
+  @override
+  void dispose() {
+    _splashTimer?.cancel();
+    super.dispose();
+  }
 
   /// 들어온 링크를 연다. 링크는 이 함수에서만 열어서 같은 링크를 두 번 열지
   /// 않는다.
@@ -36,8 +61,14 @@ class AppRouter extends RootStackRouter {
 
   Future<void> _pushLink(String link) async {
     try {
+      final path = Uri.tryParse(link)?.path;
+      final target =
+          UiMode.useV5 &&
+              (path == '/home/category' || path == '/home/category/')
+          ? '/home/feed'
+          : link;
       // 링크 화면을 닫을 때 끝난다. 부르는 쪽은 기다리지 않는다.
-      await pushPath(link);
+      await pushPath(target);
     } catch (_) {}
   }
 
@@ -96,8 +127,12 @@ class AppRouter extends RootStackRouter {
     // 스플래시는 스택의 맨 아래에만 둔다. `/`로 가는 링크(예: 푸시 알림의
     // path)는 실행 중인 앱 위에 스플래시를 다시 넣으려 하는데, 이때는 그대로 둔다.
     // 앱을 켤 때와 가드 재평가 중에는 스택이 비어 있다.
-    if (router.stack.isNotEmpty) return resolver.next(false);
-    _splashTimer ??= Timer(splashMinimum, () {
+    if (router.stack.isNotEmpty && !_replayingSplash) {
+      return resolver.next(false);
+    }
+    _replayingSplash = false;
+    final minimum = UiMode.useV5 ? v5SplashMinimum : splashMinimum;
+    _splashTimer ??= Timer(minimum, () {
       _splashMinimumPassed = true;
       // 최소 시간이 지나기를 기다리던 스플래시를 다시 확인한다.
       if (stack.any((page) => page.routeData.name == SplashRoute.name)) {
@@ -113,6 +148,12 @@ class AppRouter extends RootStackRouter {
   }
 
   void _leaveSplash(StackRouter router) {
+    _leavingV5Splash = UiMode.useV5;
+    if (_leavingV5Splash) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _leavingV5Splash = false;
+      });
+    }
     // `replaceAll`이 돌려주는 Future는 홈을 닫을 때 끝나므로 기다리지 않는다.
     // 로그인이나 동의가 필요하면 홈의 가드가 그 화면으로 보낸다.
     unawaited(router.replaceAll([FeedRoute()]));
@@ -127,20 +168,46 @@ class AppRouter extends RootStackRouter {
     });
   }
 
+  // Routes are cached. Resolve the current mode only when a page opens.
+  PageInfo _withV5(PageInfo original, Widget Function(RouteData) build) =>
+      original.copyWith(
+        builder: (data) => UiMode.useV5
+            ? AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.dark,
+                child: build(data),
+              )
+            : original.builder(data),
+      );
+
   @override
   List<AutoRoute> get routes {
     return [
-      AutoRoute(path: '/', page: SplashRoute.page),
-      AutoRoute(path: '/login', page: LoginRoute.page),
-      AutoRoute(path: '/consent', page: ConsentRoute.page),
+      CustomRoute(
+        path: '/',
+        page: _withV5(SplashRoute.page, (_) => const V5SplashPage()),
+        customRouteBuilder: _v5SplashRoute,
+      ),
+      CustomRoute(
+        path: '/login',
+        page: _withV5(LoginRoute.page, (_) => const V5LoginPage()),
+        customRouteBuilder: _v5FadeFromSplashRoute,
+      ),
+      CustomRoute(
+        path: '/consent',
+        page: ConsentRoute.page,
+        customRouteBuilder: _v5FadeFromSplashRoute,
+      ),
       AutoRoute(path: '/withdraw', page: WithdrawRoute.page),
-      AutoRoute(
+      AutoRoute(path: '/v5/withdraw', page: V5WithdrawRoute.page),
+      CustomRoute(
         path: '/home',
         page: ZiggleBottomNavigationRoute.page,
+        customRouteBuilder: _v5FadeFromSplashRoute,
         children: [
           AutoRoute(path: 'feed', page: FeedRoute.page),
           AutoRoute(path: 'category', page: CategoryRoute.page),
           AutoRoute(path: 'mypage', page: ProfileRoute.page),
+          AutoRoute(path: 'bookmarks', page: V5BookmarksRoute.page),
         ],
       ),
       AutoRoute(path: '/setting', page: SettingRoute.page),
@@ -152,6 +219,11 @@ class AppRouter extends RootStackRouter {
       AutoRoute(
         path: '/setting/information/packages/:package',
         page: PackageLicensesRoute.page,
+      ),
+      AutoRoute(path: '/v5/setting/packages', page: V5PackagesRoute.page),
+      AutoRoute(
+        path: '/v5/setting/packages/:package',
+        page: V5PackageLicensesRoute.page,
       ),
       AutoRoute(
         path: '/write',
@@ -174,6 +246,7 @@ class AppRouter extends RootStackRouter {
           ),
         ],
       ),
+      AutoRoute(path: '/v5/written', page: V5WrittenNoticesRoute.page),
       AutoRoute(path: '/:type', page: ListRoute.page),
       AutoRoute(
         path: '/notice/:id',
@@ -190,10 +263,7 @@ class AppRouter extends RootStackRouter {
                 customRouteBuilder: _extendedRoute,
               ),
               AutoRoute(path: 'body', page: NoticeEditBodyRoute.page),
-              AutoRoute(
-                path: 'additional',
-                page: WriteAdditionalNoticeRoute.page,
-              ),
+              AutoRoute(path: 'additional', page: WriteAdditionalNoticeRoute.page),
               CustomRoute(
                 path: 'preview',
                 page: NoticeEditPreviewRoute.page,
@@ -205,6 +275,53 @@ class AppRouter extends RootStackRouter {
       ),
       AutoRoute(path: '/search', page: SearchRoute.page),
     ];
+  }
+
+  Route<T> _v5SplashRoute<T>(
+    BuildContext _,
+    Widget child,
+    AutoRoutePage<T> page,
+  ) {
+    if (!UiMode.useV5) {
+      return MaterialPageRoute<T>(
+        settings: page,
+        builder: (_) => child,
+        maintainState: page.maintainState,
+      );
+    }
+    return PageRouteBuilder<T>(
+      settings: page,
+      maintainState: page.maintainState,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: const Duration(milliseconds: 350),
+      pageBuilder: (_, _, _) => child,
+      transitionsBuilder: (_, _, _, child) => child,
+    );
+  }
+
+  Route<T> _v5FadeFromSplashRoute<T>(
+    BuildContext _,
+    Widget child,
+    AutoRoutePage<T> page,
+  ) {
+    if (!_leavingV5Splash) {
+      return MaterialPageRoute<T>(
+        settings: page,
+        builder: (_) => child,
+        maintainState: page.maintainState,
+      );
+    }
+    return PageRouteBuilder<T>(
+      settings: page,
+      maintainState: page.maintainState,
+      transitionDuration: const Duration(milliseconds: 350),
+      reverseTransitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (_, _, _) => child,
+      transitionsBuilder: (_, animation, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: child,
+      ),
+    );
   }
 
   Route<T> _sheetRoute<T>(
