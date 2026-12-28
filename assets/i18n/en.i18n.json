@@ -383,6 +383,9 @@
       "etc": "General"
     },
     "write": {
+      "result": {
+        "englishMissing": "Your Korean notice is published. Add the English version again from Edit."
+      },
       "title": "Write Notice",
       "pop": {
         "title": "Quit",

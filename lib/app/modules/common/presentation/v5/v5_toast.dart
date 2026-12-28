@@ -21,8 +21,8 @@ class V5ToastTabBarScope extends InheritedWidget {
 }
 
 /// Figma v5 Toast (110:2254): dark translucent pill (#303030 @ 94%),
-/// 16×16 white leading icon, single-line Pretendard Regular 13 white text,
-/// fade + slight upward slide over 2 seconds.
+/// 16×16 white leading icon, Pretendard Regular 13 white text that wraps only
+/// when it does not fit one line, fade + slight upward slide over 2 seconds.
 class V5Toast extends StatelessWidget {
   const V5Toast({
     super.key,
@@ -53,6 +53,7 @@ class V5Toast extends StatelessWidget {
     BuildContext context, {
     required String message,
     ToastType type = ToastType.error,
+    Duration duration = displayDuration,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
@@ -71,6 +72,7 @@ class V5Toast extends StatelessWidget {
       builder: (_) => _V5ToastOverlay(
         message: message,
         type: type,
+        duration: duration,
         bottomOffset: bottomOffset,
         onDismissed: () {
           if (_activeEntry == entry) dismiss();
@@ -106,7 +108,7 @@ class V5Toast extends StatelessWidget {
             Flexible(
               child: Text(
                 message,
-                maxLines: 1,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: V5.caption13.copyWith(
                   color: white,
@@ -125,12 +127,14 @@ class _V5ToastOverlay extends StatefulWidget {
   const _V5ToastOverlay({
     required this.message,
     required this.type,
+    required this.duration,
     required this.bottomOffset,
     required this.onDismissed,
   });
 
   final String message;
   final ToastType type;
+  final Duration duration;
   final double bottomOffset;
   final VoidCallback onDismissed;
 
@@ -161,7 +165,7 @@ class _V5ToastOverlayState extends State<_V5ToastOverlay>
   void initState() {
     super.initState();
     _controller.forward();
-    _timer = Timer(V5Toast.displayDuration, _dismiss);
+    _timer = Timer(widget.duration, _dismiss);
   }
 
   Future<void> _dismiss() async {

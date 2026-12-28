@@ -10,14 +10,25 @@ extension BuildContextX on BuildContext {
     String message, {
     int? statusCode,
     ToastType type = ToastType.error,
+    Duration? duration,
   }) {
     if (statusCode == 401) return;
     if (UiMode.useV5) {
-      V5Toast.show(this, message: message, type: type);
+      V5Toast.show(
+        this,
+        message: message,
+        type: type,
+        duration: duration ?? V5Toast.displayDuration,
+      );
       return;
     }
     ScaffoldMessenger.of(this)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: duration ?? const Duration(seconds: 4),
+        ),
+      );
   }
 }

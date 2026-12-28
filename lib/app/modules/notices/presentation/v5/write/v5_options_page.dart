@@ -14,6 +14,7 @@ import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository
 import 'package:ziggle/app/modules/notices/domain/entities/notice_write_draft_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/extensions/publish_issue.dart';
 import 'package:ziggle/app/modules/user/data/repositories/v5_survey_repository.dart';
 import 'package:ziggle/app/modules/user/presentation/v5/v5_menu.dart';
 import 'package:ziggle/app/router.gr.dart';
@@ -78,6 +79,7 @@ class V5OptionsPage extends StatelessWidget {
           context.router.root.replace(
             SingleNoticeShellRoute(notice: value.notice),
           );
+          context.showPublishIssue(value.issue);
         },
         error: (value) {
           V5Haptics.error();

@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,7 @@ class _Repository extends Fake
   bool enforceServerDeadlinePresence = false;
   bool failWriteForeignOnce = false;
   bool failSaveDraft = false;
+  bool failWrite = false;
   bool failGetNotice = false;
   Object? translateError;
   NoticeModel notice = NoticeModel(
@@ -153,12 +155,10 @@ class _Repository extends Fake
     List<File> documents = const [],
     NoticeGroupEntity? group,
   }) async {
+    if (failWrite) throw StateError('write failed');
     requests.add('write ${type.name} $tags $title $content');
     return notice;
   }
-
-  @override
-  Future<void> deleteNotice(int id) async => requests.add('delete $id');
 
   @override
   Future<NoticeEntity> writeForeign({
@@ -227,8 +227,10 @@ class _Router extends RootStackRouter {
       AutoRoute(
         page: PageInfo(
           SingleNoticeShellRoute.name,
-          builder: (data) => Text(
-            'Detail ${data.argsAs<SingleNoticeShellRouteArgs>().notice?.id}',
+          builder: (data) => Scaffold(
+            body: Text(
+              'Detail ${data.argsAs<SingleNoticeShellRouteArgs>().notice?.id}',
+            ),
           ),
         ),
       ),
@@ -995,75 +997,123 @@ void main() {
     },
   );
 
-  test(
-    'retrying publish after English writeForeign failure reuses created Korean notice without duplicate creation',
-    () async {
-      final bloc = NoticeWriteBloc(repo, repo);
+  group('when only the English part of a new notice fails', () {
+    const message = '한국어 공지는 게시됐어요. 영어 버전은 수정에서 다시 추가해 주세요.';
+    const bilingual = NoticeWriteDraftModel(
+      titles: {Language.ko: '한국어 제목', Language.en: 'English title'},
+      bodies: {
+        Language.ko: '<p>한국어 본문</p>',
+        Language.en: '<p>English body</p>',
+      },
+      type: NoticeType.recruit,
+    );
+    const requests = [
+      'write recruit [] 한국어 제목 <p>한국어 본문</p>',
+      'en 42 English title <p>English body</p>',
+    ];
+
+    test('publishing succeeds and forgets the draft', () async {
+      repo
+        ..saved = bilingual
+        ..failWriteForeignOnce = true;
+      final bloc = NoticeWriteBloc(repo, repo)
+        ..add(const NoticeWriteEvent.init())
+        ..add(const NoticeWriteEvent.publish());
+      await pumpEventQueue();
       addTearDown(bloc.close);
-      bloc.add(
-        NoticeWriteEvent.replaceDraft(
-          NoticeWriteDraftEntity(
-            titles: const {Language.ko: '한국어 제목', Language.en: 'English title'},
-            bodies: const {
-              Language.ko: '<p>한국어 본문</p>',
-              Language.en: '<p>English body</p>',
-            },
-            type: NoticeType.recruit,
-          ),
-        ),
+
+      expect(
+        bloc.state.mapOrNull(done: (state) => state.issue),
+        NoticePublishIssue.englishMissing,
       );
-      await pumpEventQueue();
+      expect(repo.requests, requests);
+      expect(repo.saved, isNull);
 
-      repo.failWriteForeignOnce = true;
-      bloc.add(const NoticeWriteEvent.publish());
+      // Reopening the composer starts empty, so nothing is published twice.
+      final reopened = NoticeWriteBloc(repo, repo)
+        ..add(const NoticeWriteEvent.init());
       await pumpEventQueue();
-      expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
-      expect(repo.requests, [
-        'write recruit [] 한국어 제목 <p>한국어 본문</p>',
-        'en 42 English title <p>English body</p>',
-      ]);
+      addTearDown(reopened.close);
+      expect(reopened.state.draft.hasContents, isFalse);
+    });
 
-      // Retry -> must NOT call write() a second time; only retries writeForeign().
-      bloc.add(const NoticeWriteEvent.publish());
+    test('a failed Korean part keeps the draft and reports an error', () async {
+      repo
+        ..saved = bilingual
+        ..failWrite = true;
+      final bloc = NoticeWriteBloc(repo, repo)
+        ..add(const NoticeWriteEvent.init())
+        ..add(const NoticeWriteEvent.publish());
       await pumpEventQueue();
-      expect(bloc.state.mapOrNull(done: (_) => true), isTrue);
-      expect(repo.requests, [
-        'write recruit [] 한국어 제목 <p>한국어 본문</p>',
-        'en 42 English title <p>English body</p>',
-        'en 42 English title <p>English body</p>',
-      ]);
-    },
-  );
-
-  test(
-    'editing the Korean draft after a partial publish replaces the created notice',
-    () async {
-      final bloc = NoticeWriteBloc(repo, repo);
       addTearDown(bloc.close);
-      NoticeWriteDraftEntity draft(String korean) => NoticeWriteDraftEntity(
-        titles: const {Language.ko: '한국어 제목', Language.en: 'English title'},
-        bodies: {Language.ko: korean, Language.en: '<p>English body</p>'},
-        type: NoticeType.recruit,
-      );
-      bloc.add(NoticeWriteEvent.replaceDraft(draft('<p>처음 본문</p>')));
-      repo.failWriteForeignOnce = true;
-      bloc.add(const NoticeWriteEvent.publish());
-      await pumpEventQueue();
+
       expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
-      repo.requests.clear();
+      expect(repo.saved, bilingual);
+    });
 
-      bloc.add(NoticeWriteEvent.replaceDraft(draft('<p>고친 본문</p>')));
-      bloc.add(const NoticeWriteEvent.publish());
-      await pumpEventQueue();
+    testWidgets('v5 opens the notice with a toast', (tester) async {
+      repo
+        ..saved = bilingual
+        ..failWriteForeignOnce = true;
+      await open(tester);
+      await tap(tester, '다음');
+      await tap(tester, '발행하기');
+      await checkAllConsents(tester);
+      await tester.tap(find.text('발행하기').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
 
-      expect(bloc.state.mapOrNull(done: (_) => true), isTrue);
-      expect(repo.requests, [
-        'delete 42',
-        'write recruit [] 한국어 제목 <p>고친 본문</p>',
-        'en 42 English title <p>English body</p>',
-      ]);
-    },
-  );
+      expect(find.text('Detail 42'), findsOneWidget);
+      final toast = find.widgetWithText(V5Toast, message);
+      expect(toast, findsOneWidget);
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: toast, matching: find.byType(RichText)),
+            )
+            .didExceedMaxLines,
+        isFalse,
+      );
+      expect(repo.requests, requests);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('the classic UI opens the notice with a snack bar', (
+      tester,
+    ) async {
+      settings.useV5 = false;
+      repo
+        ..saved = bilingual
+        ..failWriteForeignOnce = true;
+      await open(tester);
+      const NoticeWriteConsentRoute().push(
+        tester.element(find.byType(NoticeWriteBodyPage)),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      for (final id in [
+        'consent.notification',
+        'consent.edit',
+        'consent.urgent',
+        'consent.upload',
+      ]) {
+        final button = find.bySemanticsIdentifier('write.$id');
+        await tester.ensureVisible(button);
+        await tester.pump();
+        await tester.tap(button);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text('Detail 42'), findsOneWidget);
+      expect(find.widgetWithText(SnackBar, message), findsOneWidget);
+      expect(repo.requests, requests);
+    });
+  });
 
   test('failed draft save emits error instead of saved', () async {
     final bloc = NoticeWriteBloc(repo, repo);

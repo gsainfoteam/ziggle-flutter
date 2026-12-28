@@ -7,6 +7,7 @@ import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/extensions/publish_issue.dart';
 import 'package:ziggle/app/modules/notices/presentation/widgets/consent_item.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/app/values/palette.dart';
@@ -60,6 +61,7 @@ class _LayoutState extends State<_Layout> {
     final state = await blocker;
     state.mapOrNull(
       done: (state) {
+        context.showPublishIssue(state.issue);
         context.router.popUntilRouteWithName(NoticeWriteBodyRoute.name);
         context.replaceRoute(SingleNoticeShellRoute(notice: state.notice));
       },

@@ -20,13 +20,11 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final NoticeRepository _repository;
   final DraftSaveRepository _draftSaveRepository;
   _EditProgress? _editProgress;
-  ({NoticeEntity notice, NoticeWriteDraftEntity korean})? _created;
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
     on<_Init>((event, emit) async {
       _editProgress = null;
-      _created = null;
       try {
         final draft = await _draftSaveRepository.getDraft();
         emit(_Draft(draft ?? NoticeWriteDraftEntity()));
@@ -98,38 +96,34 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           V5FeedCubit.notifyUpdated(notice);
           emit(_Done(draft, notice));
         } else {
-          final korean = _koreanPart(draft);
-          // A partly published notice can't take every edit, so replace it.
-          if (_created case final created? when created.korean != korean) {
-            await _repository.deleteNotice(created.notice.id);
-            _created = null;
-          }
-          final created = _created ??= (
-            notice: await _repository.write(
-              title: draft.titles[Language.ko]!,
-              content: draft.bodies[Language.ko]!,
-              type: draft.type!,
-              tags: draft.tags,
-              images: draft.images,
-              deadline: draft.deadline,
-              group: draft.group,
-            ),
-            korean: korean,
+          final notice = await _repository.write(
+            title: draft.titles[Language.ko]!,
+            content: draft.bodies[Language.ko]!,
+            type: draft.type!,
+            tags: draft.tags,
+            images: draft.images,
+            deadline: draft.deadline,
+            group: draft.group,
           );
-          final notice = created.notice;
-          if (draft.bodies.containsKey(Language.en)) {
-            await _repository.writeForeign(
-              id: notice.id,
-              title: draft.titles[Language.en],
-              content: draft.bodies[Language.en]!,
-              contentId: 1,
-              lang: Language.en,
-              deadline: draft.deadline,
-            );
-          }
-          _created = null;
+          // The notice is public now. Whatever happens next, the draft must not
+          // be published a second time.
           await _draftSaveRepository.deleteDraft().catchError((_) {});
-          emit(_Done(draft, notice));
+          NoticePublishIssue? issue;
+          if (draft.bodies.containsKey(Language.en)) {
+            try {
+              await _repository.writeForeign(
+                id: notice.id,
+                title: draft.titles[Language.en],
+                content: draft.bodies[Language.en]!,
+                contentId: 1,
+                lang: Language.en,
+                deadline: draft.deadline,
+              );
+            } catch (_) {
+              issue = NoticePublishIssue.englishMissing;
+            }
+          }
+          emit(_Done(draft, notice, issue: issue));
         }
       } catch (e) {
         emit(_Error(draft, e.toString(), statusCode: e.statusCode));
@@ -146,13 +140,6 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       }
     });
   }
-
-  static NoticeWriteDraftEntity _koreanPart(NoticeWriteDraftEntity draft) =>
-      draft.copyWith(
-        titles: {Language.ko: draft.titles[Language.ko]!},
-        bodies: {Language.ko: draft.bodies[Language.ko]!},
-        aiTranslated: false,
-      );
 
   Future<NoticeEntity> _publishEdit(
     NoticeEntity previous,
@@ -244,6 +231,9 @@ class _EditProgress {
   bool additionalEnglishAdded = false;
 }
 
+/// What the author should know after a publish that still went through.
+enum NoticePublishIssue { englishMissing }
+
 @freezed
 class NoticeWriteEvent with _$NoticeWriteEvent {
   const factory NoticeWriteEvent.init() = _Init;
@@ -285,8 +275,9 @@ sealed class NoticeWriteState with _$NoticeWriteState {
       _Loading;
   const factory NoticeWriteState.done(
     NoticeWriteDraftEntity draft,
-    NoticeEntity notice,
-  ) = _Done;
+    NoticeEntity notice, {
+    NoticePublishIssue? issue,
+  }) = _Done;
   const factory NoticeWriteState.saved(NoticeWriteDraftEntity draft) = _Saved;
   const factory NoticeWriteState.error(
     NoticeWriteDraftEntity draft,
