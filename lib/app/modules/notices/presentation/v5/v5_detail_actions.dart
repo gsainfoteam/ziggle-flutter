@@ -118,6 +118,7 @@ class V5DetailActions extends StatelessWidget {
           Semantics(
             identifier: 'notice.detail.reaction.like',
             label: '${context.t.v5.fire} ${notice.likes}',
+            onTap: () => _react(context, NoticeReaction.like),
             button: true,
             selected: liked,
             excludeSemantics: true,
@@ -270,6 +271,7 @@ class _EmojiChip extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     identifier: identifier,
     label: '$label $count',
+    onTap: onPressed,
     button: true,
     selected: selected,
     excludeSemantics: true,

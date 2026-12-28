@@ -781,16 +781,29 @@ void main() {
       await open(tester);
       final semantics = tester.ensureSemantics();
       try {
-        final fireNode = tester.getSemantics(
-          find.bySemanticsIdentifier('notice.detail.reaction.like'),
-        );
-        expect(fireNode.label, contains('불 반응'));
-        expect(fireNode.label, contains('0'));
-
-        final cryingNode = tester.getSemantics(
-          find.bySemanticsIdentifier('notice.detail.reaction.crying'),
-        );
-        expect(cryingNode.label, contains('우는 반응'));
+        for (final (reaction, label) in [
+          ('like', '불 반응'),
+          ('crying', '우는 반응'),
+        ]) {
+          final button = find.bySemanticsIdentifier(
+            'notice.detail.reaction.$reaction',
+          );
+          expect(
+            tester.getSemantics(button),
+            containsSemantics(
+              label: '$label 0',
+              isButton: true,
+              isSelected: false,
+              hasTapAction: true,
+            ),
+          );
+          tester.semantics.tap(find.semantics.byLabel('$label 0'));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(button),
+            containsSemantics(label: '$label 1', isSelected: true),
+          );
+        }
 
         final langNode = tester.getSemantics(find.byType(LanguageToggle));
         expect(langNode.label, contains('언어'));

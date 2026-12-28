@@ -1111,12 +1111,16 @@ void main() {
         '밑줄',
         '키보드 숨기기',
       ]) {
-        expect(find.bySemanticsLabel(label), findsOneWidget);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          containsSemantics(isButton: true, hasTapAction: true),
+        );
       }
-      final boldFinder = find.bySemanticsLabel('굵게');
-      await tester.tap(boldFinder);
+      final bold = find.bySemanticsLabel('굵게');
+      expect(tester.getSemantics(bold), containsSemantics(isToggled: false));
+      tester.semantics.tap(find.semantics.byLabel('굵게'));
       await tester.pumpAndSettle();
-      expect(tester.getSemantics(boldFinder).flagsCollection.isToggled, isNotNull);
+      expect(tester.getSemantics(bold), containsSemantics(isToggled: true));
     } finally {
       semantics.dispose();
     }

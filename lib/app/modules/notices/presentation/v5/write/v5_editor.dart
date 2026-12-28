@@ -321,6 +321,7 @@ class V5FormatBar extends StatelessWidget {
       label: label,
       toggled: isToggle ? active : null,
       enabled: tap != null,
+      onTap: tap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
