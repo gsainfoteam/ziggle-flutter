@@ -967,6 +967,98 @@ void main() {
       },
     );
 
+    testWidgets(
+      'V5NoticeList auto-loads past empty unfiltered pages until House Union notice appears and caps empty retries',
+      (tester) async {
+        final base = DateTime(2026, 12, 25, 12);
+        // Zero academic notices; House Union notice #2225 is at raw offset 225.
+        final unfilteredWithLaterMatch = [
+          for (var i = 0; i < 250; i++)
+            noticeItem(
+              id: 2000 + i,
+              createdAt: base.subtract(Duration(minutes: i + 10)),
+              authorUuid: i == 225 ? houseUuid : otherUuid,
+              authorName: i == 225 ? '하우스연합회' : '일반작성자',
+              category: NoticeCategory.etc,
+            ),
+        ];
+        final matchRepo = _AcademicMergeRepo(
+          academic: const [],
+          house: unfilteredWithLaterMatch,
+        );
+        final matchCubit = V5FeedCubit(matchRepo, houseUnionAuthorId: houseUuid);
+        addTearDown(matchCubit.close);
+
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(
+              home: Scaffold(
+                body: BlocProvider.value(
+                  value: matchCubit,
+                  child: const V5NoticeList(tab: V5List.feed),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() => matchCubit.select(NoticeType.academic));
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.text('Notice 2225'), findsOneWidget);
+        expect(find.text(t.v5.empty), findsNothing);
+
+        // Unfiltered server with zero House Union notices across 1000 items
+        // stops auto-loading at the cap and renders the empty state.
+        final unfilteredNoMatch = [
+          for (var i = 0; i < 1000; i++)
+            noticeItem(
+              id: 5000 + i,
+              createdAt: base.subtract(Duration(minutes: i + 10)),
+              authorUuid: otherUuid,
+              authorName: '일반작성자',
+              category: NoticeCategory.etc,
+            ),
+        ];
+        final emptyRepo = _AcademicMergeRepo(
+          academic: const [],
+          house: unfilteredNoMatch,
+        );
+        final emptyCubit = V5FeedCubit(emptyRepo, houseUnionAuthorId: houseUuid);
+        addTearDown(emptyCubit.close);
+
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(
+              home: Scaffold(
+                body: BlocProvider.value(
+                  value: emptyCubit,
+                  child: const V5NoticeList(tab: V5List.feed),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() => emptyCubit.select(NoticeType.academic));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.text(t.v5.empty), findsOneWidget);
+        // Initial load (10 rounds) + 5 capped empty auto-loads (50 rounds) = 60 requests.
+        expect(emptyRepo.requestedAuthorIds.length, 60);
+      },
+    );
+
     test(
       'failed load-more preserves cursor state so retry loads remaining items without skipping',
       () async {

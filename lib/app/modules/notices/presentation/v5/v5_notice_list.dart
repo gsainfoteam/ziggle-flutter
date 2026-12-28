@@ -32,7 +32,19 @@ class V5NoticeList extends StatefulWidget {
 }
 
 class _V5NoticeListState extends State<V5NoticeList> {
+  static const _maxEmptyAutoLoads = 5;
+
   final _controller = ScrollController();
+  int _emptyAutoLoads = 0;
+  bool _emptyAutoLoadScheduled = false;
+
+  @override
+  void didUpdateWidget(V5NoticeList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tab != widget.tab) {
+      _emptyAutoLoads = 0;
+    }
+  }
 
   @override
   void dispose() {
@@ -71,9 +83,28 @@ class _V5NoticeListState extends State<V5NoticeList> {
         V5List.written => c.state.written,
       },
     );
-    final loading =
-        state.showLoading || state == const NoticeListState.initial();
     final failed = state.mapOrNull(error: (_) => true) ?? false;
+    if (state.notices.isNotEmpty || state == const NoticeListState.initial()) {
+      _emptyAutoLoads = 0;
+    }
+    final canAutoLoadEmpty =
+        !failed &&
+        state.notices.isEmpty &&
+        state.notices.length < state.total &&
+        _emptyAutoLoads < _maxEmptyAutoLoads;
+    if (canAutoLoadEmpty && !state.isLoading && !_emptyAutoLoadScheduled) {
+      _emptyAutoLoadScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _emptyAutoLoadScheduled = false;
+        if (!mounted) return;
+        _emptyAutoLoads++;
+        cubit.load(tab, more: true);
+      });
+    }
+    final loading =
+        state.showLoading ||
+        state == const NoticeListState.initial() ||
+        canAutoLoadEmpty;
     return AnimatedSwitcher(
       duration: V5SkeletonImage.fadeDuration,
       switchInCurve: Curves.easeOut,
@@ -103,7 +134,12 @@ class _V5NoticeListState extends State<V5NoticeList> {
                   if (!failed) cubit.load(tab, more: true);
                 },
                 slivers: [
-                  V5SliverRefreshControl(onRefresh: () => cubit.load(tab)),
+                  V5SliverRefreshControl(
+                    onRefresh: () {
+                      _emptyAutoLoads = 0;
+                      return cubit.load(tab);
+                    },
+                  ),
                   if (widget.header case final header?)
                     SliverToBoxAdapter(child: header),
                   if (state.notices.isEmpty && !failed)
@@ -186,7 +222,10 @@ class _V5NoticeListState extends State<V5NoticeList> {
             if (failed)
               SliverToBoxAdapter(
                 child: TextButton(
-                  onPressed: () => cubit.retry(tab),
+                  onPressed: () {
+                    _emptyAutoLoads = 0;
+                    cubit.retry(tab);
+                  },
                   child: Text(context.t.v5.retry),
                 ),
               ),
