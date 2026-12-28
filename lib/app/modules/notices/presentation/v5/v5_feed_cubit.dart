@@ -11,7 +11,6 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
-import 'package:ziggle/app/modules/notices/presentation/functions/preview_text.dart';
 
 enum V5List { feed, bookmarks, written }
 
@@ -80,14 +79,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
 
   static void notifyDeleted(int id) => _deletedNotices.add(id);
 
-  /// Lists show plain text, while a notice loaded on its own has an HTML body.
-  static void notifyUpdated(NoticeEntity notice) => _updatedNotices.add(
-    notice.copyWith(
-      contents: notice.contents.map(
-        (lang, body) => MapEntry(lang, previewText(body)),
-      ),
-    ),
-  );
+  static void notifyUpdated(NoticeEntity notice) => _updatedNotices.add(notice);
 
   final NoticeRepository _repository;
   final String _houseUnionAuthorId;

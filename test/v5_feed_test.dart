@@ -1040,19 +1040,27 @@ void main() {
     );
   });
 
-  test('an updated notice keeps a plain text body in its card', () async {
-    await cubit.load(V5List.feed);
-    V5FeedCubit.notifyUpdated(
-      cubit.state.feed.notices.single.copyWith(
-        contents: {Language.ko: '<p>첫 줄 &amp; <b>강조</b></p><p>둘째 줄</p>'},
-      ),
-    );
-    await pumpEventQueue();
-    expect(
-      cubit.state.feed.notices.single.contents[Language.ko],
-      '첫 줄 & 강조\n둘째 줄',
-    );
-  });
+  testWidgets(
+    'an updated notice preserves raw HTML contents for detail while rendering plain text on its card',
+    (tester) async {
+      const rawHtml = '<p>첫 줄 &amp; <b>강조</b> &lt;b&gt;안내&lt;/b&gt;</p><p>둘째 줄</p>';
+      await cubit.load(V5List.feed);
+      V5FeedCubit.notifyUpdated(
+        cubit.state.feed.notices.single.copyWith(
+          contents: const {Language.ko: rawHtml},
+        ),
+      );
+      await tester.pump();
+
+      // Raw HTML is preserved on the entity so opening detail never re-parses plain text as HTML.
+      expect(cubit.state.feed.notices.single.contents[Language.ko], rawHtml);
+
+      await tester.pumpWidget(app(const V5NoticeList(tab: V5List.feed)));
+      await tester.pump();
+      expect(find.text('첫 줄 & 강조 <b>안내</b>\n둘째 줄'), findsOneWidget);
+      expect(find.textContaining('<p>'), findsNothing);
+    },
+  );
 
   testWidgets(
     'search results remove deleted notices, reflect edits, and revalidate query matches',

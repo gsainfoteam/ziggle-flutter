@@ -8,6 +8,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
+import 'package:ziggle/app/modules/notices/presentation/functions/preview_text.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/fonts.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -119,7 +120,7 @@ class V5NoticeCard extends StatelessWidget {
                         ),
                         if (images.isEmpty)
                           Text(
-                            previewBody ?? notice.contents.current,
+                            previewBody ?? previewText(notice.contents.current),
                             style: V5.caption12.copyWith(color: V5.gray400),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
