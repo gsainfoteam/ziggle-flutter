@@ -30,6 +30,7 @@ class V5SurveyBannerSlot extends StatefulWidget {
 class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   ModalRoute<dynamic>? _route;
   Animation<double>? _routeAnimation;
+  Animation<double>? _secondaryRouteAnimation;
   ScrollableState? _scrollable;
   ScrollPosition? _position;
   Size _screenSize = Size.zero;
@@ -56,11 +57,27 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
       _routeAnimation = routeAnimation;
       _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
     }
+    final secondaryRouteAnimation = _route?.secondaryAnimation;
+    if (_secondaryRouteAnimation != secondaryRouteAnimation) {
+      _secondaryRouteAnimation?.removeStatusListener(
+        _onSecondaryRouteAnimationStatus,
+      );
+      _secondaryRouteAnimation = secondaryRouteAnimation;
+      _secondaryRouteAnimation?.addStatusListener(
+        _onSecondaryRouteAnimationStatus,
+      );
+    }
     _scheduleVisibilityCheck();
   }
 
   void _onRouteAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed) {
+      _scheduleVisibilityCheck();
+    }
+  }
+
+  void _onSecondaryRouteAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) {
       _scheduleVisibilityCheck();
     }
   }
@@ -81,6 +98,10 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
     if (_route != null && (_route!.offstage || !_route!.isCurrent)) return;
     if (_routeAnimation != null &&
         _routeAnimation!.status != AnimationStatus.completed) {
+      return;
+    }
+    if (_secondaryRouteAnimation != null &&
+        _secondaryRouteAnimation!.status != AnimationStatus.dismissed) {
       return;
     }
     final renderObject = context.findRenderObject();
@@ -114,6 +135,9 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   void dispose() {
     _position?.removeListener(_scheduleVisibilityCheck);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+    _secondaryRouteAnimation?.removeStatusListener(
+      _onSecondaryRouteAnimationStatus,
+    );
     super.dispose();
   }
 

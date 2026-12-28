@@ -21,6 +21,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
   NoticeType? _type;
   String? query;
   int _generation = 0;
+  int? _revalidationGeneration;
   final _pendingDeletedIds = <int>{};
   final _pendingUpdated = <int, NoticeEntity>{};
   late final StreamSubscription<int> _deletedSub;
@@ -35,6 +36,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     });
     on<_SearchEvent>((event, emit) async {
       final generation = ++_generation;
+      _revalidationGeneration = null;
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
       try {
@@ -72,6 +74,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       final type = _type;
       if (type == null) return;
       final generation = ++_generation;
+      _revalidationGeneration = null;
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
       try {
@@ -107,7 +110,11 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     });
     on<_LoadMore>((event, emit) async {
       final type = _type;
-      if (type == null || state is! _Loaded) return;
+      if (type == null ||
+          state is! _Loaded ||
+          _revalidationGeneration != null) {
+        return;
+      }
       final generation = ++_generation;
       _pendingDeletedIds.clear();
       _pendingUpdated.clear();
@@ -174,6 +181,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         return;
       }
       final generation = ++_generation;
+      _revalidationGeneration = generation;
       try {
         final limit = state.notices.length > 10 ? state.notices.length : null;
         final notices = await _repository.getNotices(
@@ -208,6 +216,10 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           emit(_Error(e.toString(), statusCode: e.statusCode));
         } else {
           emit(_Loaded(notices: state.notices, total: state.total));
+        }
+      } finally {
+        if (_revalidationGeneration == generation) {
+          _revalidationGeneration = null;
         }
       }
     });

@@ -1300,6 +1300,103 @@ void main() {
       expect(retry, findsNothing);
     },
   );
+
+  test(
+    'loadMore does not supersede an in-flight search revalidation',
+    () async {
+      final pending = <Completer<NoticeListEntity>>[];
+      final noticeA = NoticeModel(
+        id: 1,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 seminar',
+        content: 'Body A',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final noticeB = NoticeModel(
+        id: 2,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 workshop',
+        content: 'Body B',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final searchRepo = _QueuedSearchRepo(
+        initial: NoticeListEntity(total: 2, list: [noticeA]),
+        revalidations: pending,
+      );
+      final searchBloc = NoticeListBloc(searchRepo);
+      addTearDown(searchBloc.close);
+
+      searchBloc.add(const NoticeListEvent.load(NoticeType.all, query: '2024'));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices.map((n) => n.id), [1]);
+
+      // Edit makes A stop matching -> revalidation starts.
+      V5FeedCubit.notifyUpdated(noticeA.copyWith(title: '2026 seminar'));
+      await pumpEventQueue();
+      expect(pending, hasLength(1));
+
+      // Pagination attempted during revalidation must be ignored.
+      searchBloc.add(const NoticeListEvent.loadMore());
+      await pumpEventQueue();
+      expect(pending, hasLength(1));
+
+      // Revalidation completes with B -> replaces list cleanly.
+      pending.single.complete(NoticeListEntity(total: 1, list: [noticeB]));
+      await pumpEventQueue();
+      expect(searchBloc.state.notices.map((n) => n.id), [2]);
+      expect(searchBloc.state.total, 1);
+    },
+  );
+
+  test(
+    'deleting the last loaded notice refills the tab when more notices remain on the server',
+    () async {
+      final first = NoticeModel(
+        id: 201,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 12),
+        publishedAt: DateTime(2026, 12, 25, 12),
+        title: '첫 번째 공지',
+        content: '본문 1',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final second = NoticeModel(
+        id: 202,
+        views: 0,
+        createdAt: DateTime(2026, 12, 25, 11),
+        publishedAt: DateTime(2026, 12, 25, 11),
+        title: '두 번째 공지',
+        content: '본문 2',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      repo.feedItems = [first, second];
+
+      await cubit.load(V5List.feed);
+      expect(cubit.state.feed.notices.map((n) => n.id), [201]);
+      expect(cubit.state.feed.total, 2);
+
+      // Server now only has `second`. Deleting `first` leaves empty loaded list
+      // with total == 1, so the cubit must automatically refill the tab.
+      repo.feedItems = [second];
+      V5FeedCubit.notifyDeleted(201);
+      await pumpEventQueue();
+
+      expect(cubit.state.feed.notices.map((n) => n.id), [202]);
+      expect(cubit.state.feed.total, 1);
+    },
+  );
 }
 
 class _AcademicMergeRepo extends Fake implements NoticeRepository {

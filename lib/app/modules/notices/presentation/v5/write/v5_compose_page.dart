@@ -53,6 +53,7 @@ class _V5ComposePageState extends State<V5ComposePage> {
   late _English _version;
   late bool _english = widget.showEnglish;
   Timer? _koreanExpiry;
+  String? _aiSourceHtml;
 
   V5EditorData get _ko => _editors[Language.ko]!;
   V5EditorData get _en => _editors[Language.en]!;
@@ -107,11 +108,21 @@ class _V5ComposePageState extends State<V5ComposePage> {
         original.publishedAt.difference(DateTime.now()) +
             const Duration(milliseconds: 1),
         () {
+          if (!mounted) return;
+          final previousHtml = _ko.body.html;
           _ko.bodyFocus.unfocus();
           _ko.body.readOnly = true;
           _ko.body.document = documentFromHtml(
             original.contents[Language.ko] ?? original.contents.current,
           );
+          final sourceChanged = previousHtml != _ko.body.html;
+          if (sourceChanged && _aiDraft) {
+            _version = _English.absent;
+            _en.title.clear();
+            _en.body.clear();
+            _aiSourceHtml = null;
+          }
+          setState(() {});
         },
       );
     }
@@ -161,6 +172,7 @@ class _V5ComposePageState extends State<V5ComposePage> {
 
   void _removeEnglish() {
     _version = _English.absent;
+    _aiSourceHtml = null;
     _en.title.clear();
     _en.body.clear();
     _select(false);
@@ -197,6 +209,9 @@ class _V5ComposePageState extends State<V5ComposePage> {
       bloc: _ai,
       listener: (context, state) => state.mapOrNull<void>(
         loaded: (value) {
+          if (_aiSourceHtml != null && _aiSourceHtml != _ko.body.html) {
+            return;
+          }
           _version = _English.translated;
           _en.body.html = value.body;
           _changed();
@@ -254,12 +269,15 @@ class _V5ComposePageState extends State<V5ComposePage> {
                                 setState(() => _version = _English.manual),
                             onTranslate: _ko.empty
                                 ? null
-                                : () => _ai.add(
-                                    AiEvent.request(
-                                      body: _ko.body.html,
-                                      lang: Language.en,
-                                    ),
-                                  ),
+                                : () {
+                                    _aiSourceHtml = _ko.body.html;
+                                    _ai.add(
+                                      AiEvent.request(
+                                        body: _aiSourceHtml!,
+                                        lang: Language.en,
+                                      ),
+                                    );
+                                  },
                           ),
                           if (count > 0)
                             Container(

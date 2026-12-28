@@ -15,6 +15,8 @@ class _Repository extends Fake implements NoticeRepository {
   final single = <Completer<NoticeEntity>>[];
   final full = <Completer<NoticeEntity>>[];
   final send = <Completer<NoticeEntity>>[];
+  final deletes = <Completer<void>>[];
+  bool deferDelete = false;
 
   @override
   Future<NoticeEntity> getNotice(
@@ -40,7 +42,12 @@ class _Repository extends Fake implements NoticeRepository {
       _notice('reaction').addReaction(NoticeReaction.like);
 
   @override
-  Future<void> deleteNotice(int id) async {}
+  Future<void> deleteNotice(int id) {
+    if (!deferDelete) return Future<void>.value();
+    final response = Completer<void>();
+    deletes.add(response);
+    return response.future;
+  }
 }
 
 void main() {
@@ -210,6 +217,82 @@ void main() {
       repo.send.last.completeError(StateError('send failed'));
       await pumpEventQueue();
       expect(bloc2.state.isFullFailed, isTrue);
+    },
+  );
+
+  test(
+    'a failed delete preserves full-language status and concurrent bookmark/reaction changes',
+    () async {
+      repo.deferDelete = true;
+      bloc.add(const NoticeEvent.getFull());
+      await pumpEventQueue();
+      repo.full.single.complete(_notice('full'));
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+
+      bloc.add(const NoticeEvent.delete());
+      await pumpEventQueue();
+      bloc
+        ..add(const NoticeEvent.setBookmark(true))
+        ..add(const NoticeEvent.addReaction(NoticeReaction.like));
+      await pumpEventQueue();
+
+      repo.deletes.single.completeError(StateError('delete failed'));
+      await pumpEventQueue();
+
+      expect(bloc.state.isFull, isTrue);
+      expect(content(), 'full');
+      expect(bloc.state.entity?.isBookmarked, isTrue);
+      expect(bloc.state.entity?.reacted(NoticeReaction.like), isTrue);
+    },
+  );
+
+  test(
+    'a failed sendNotification on a non-full notice preserves concurrent bookmark changes and rolls back publishedAt',
+    () async {
+      final originalPublishedAt = bloc.state.entity!.publishedAt;
+      bloc.add(const NoticeEvent.sendNotification());
+      await pumpEventQueue();
+
+      bloc.add(const NoticeEvent.setBookmark(true));
+      await pumpEventQueue();
+
+      repo.send.single.completeError(StateError('send failed'));
+      await pumpEventQueue();
+
+      expect(bloc.state.isFull, isFalse);
+      expect(bloc.state.entity?.isBookmarked, isTrue);
+      expect(bloc.state.entity?.publishedAt, originalPublishedAt);
+    },
+  );
+
+  test(
+    'sending a notification on a full notice keeps isFull true so reactions do not trigger single-language refresh',
+    () async {
+      bloc.add(const NoticeEvent.getFull());
+      await pumpEventQueue();
+      repo.full.single.complete(_notice('full'));
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+
+      bloc.add(const NoticeEvent.sendNotification());
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+
+      bloc.add(const NoticeEvent.addReaction(NoticeReaction.like));
+      await pumpEventQueue();
+      expect(repo.single, isEmpty);
+
+      final publishedAt = DateTime(2020);
+      repo.send.single.complete(
+        _notice('single-send').copyWith(publishedAt: publishedAt),
+      );
+      await pumpEventQueue();
+
+      expect(bloc.state.isFull, isTrue);
+      expect(content(), 'full');
+      expect(bloc.state.entity?.publishedAt, publishedAt);
+      expect(bloc.state.entity?.reacted(NoticeReaction.like), isTrue);
     },
   );
 }

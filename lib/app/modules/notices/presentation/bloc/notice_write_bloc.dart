@@ -212,14 +212,34 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       final postedKorean = posted
           .where((entry) => entry.lang == Language.ko)
           .lastOrNull;
+      final english = draft.additionalContent[Language.en] ?? '';
+      // When Edit is reopened after a partial publish (Korean posted, English
+      // missing), reuse the matching posted Korean addition so English attaches
+      // to it instead of posting a duplicate Korean addition.
+      final existingUnmatchedKorean =
+          postedKorean == null &&
+              additional.trim().isNotEmpty &&
+              english.isNotEmpty
+          ? notice.additionalContents.lastWhereOrNull(
+              (entry) =>
+                  entry.lang == Language.ko &&
+                  entry.content.trim() == additional.trim() &&
+                  !notice.additionalContents.any(
+                    (other) =>
+                        other.id == entry.id &&
+                        other.lang == Language.en &&
+                        other.content.isNotEmpty,
+                  ),
+            )
+          : null;
+      final matchedKorean = postedKorean ?? existingUnmatchedKorean;
       // Posted additions can't be changed, so a revised text is not sent again.
-      final unsent = postedKorean == null ? additional : '';
+      final unsent = matchedKorean == null ? additional : '';
       final koreanMismatch =
           postedKorean != null && postedKorean.content != additional;
       if (koreanMismatch) {
         keptPosted = true;
       }
-      final english = draft.additionalContent[Language.en] ?? '';
       final postedEnglish = postedKorean == null
           ? null
           : posted.firstWhereOrNull(
@@ -236,7 +256,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           deadline != null &&
           notice.currentDeadline?.isAtSameMomentAs(deadline) != true;
 
-      var contentId = postedKorean?.id;
+      var contentId = matchedKorean?.id;
       if (unsent.isNotEmpty || deadlineChanged) {
         final added = await _repository.addAdditionalContent(
           id: id,
@@ -247,8 +267,11 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       }
 
       if (contentId != null && english.isNotEmpty) {
-        final existingEnglish = posted.firstWhereOrNull(
-          (entry) => entry.id == contentId && entry.lang == Language.en,
+        final existingEnglish = notice.additionalContents.firstWhereOrNull(
+          (entry) =>
+              entry.id == contentId &&
+              entry.lang == Language.en &&
+              entry.content.isNotEmpty,
         );
         if (existingEnglish == null) {
           await _repository.writeForeign(

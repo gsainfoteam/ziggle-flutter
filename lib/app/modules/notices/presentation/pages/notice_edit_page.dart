@@ -97,6 +97,16 @@ class _NoticeEditPageState extends State<NoticeEditPage>
                   alreadyPassed: state.entity!.isPublished,
                 ),
                 const SizedBox(height: 25),
+                if (state.isFullFailed) ...[
+                  ZiggleButton.cta(
+                    emphasize: false,
+                    onPressed: () => context
+                        .read<NoticeBloc>()
+                        .add(const NoticeEvent.getFull()),
+                    child: Text(context.t.v5.retry),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 _ActionButton(
                   disabled: !state.isFull || state.entity!.isPublished,
                   icon: Assets.icons.body,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
@@ -36,6 +37,7 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/ai_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/tag_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/pages/notice_edit_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/pages/notice_write_body_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_compose_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/write/v5_deadline_sheet.dart';
@@ -94,6 +96,7 @@ class _Repository extends Fake
   bool failWrite = false;
   bool failGetNotice = false;
   Object? translateError;
+  Completer<String>? pendingTranslate;
   NoticeModel notice = NoticeModel(
     id: 42,
     views: 0,
@@ -139,6 +142,8 @@ class _Repository extends Fake
     required Language targetLang,
   }) async {
     requests.add('translate ${targetLang.name} $text');
+    final pending = pendingTranslate;
+    if (pending != null) return pending.future;
     final error = translateError;
     if (error != null) throw error;
     return '<p>Translated body</p>';
@@ -1230,4 +1235,104 @@ void main() {
     expect(picked, isNotNull);
     expect(picked!.isAfter(beforeOpen.add(const Duration(minutes: 30))), isTrue);
   });
+
+  testWidgets(
+    'expiry invalidates completed AI translation of unsaved Korean edits',
+    (tester) async {
+      repo.notice = repo.notice.copyWith(
+        content: '<p>Monday</p>',
+        publishedAt: DateTime.now().add(const Duration(seconds: 2)),
+      );
+      await open(tester, edit: true);
+      await tap(tester, '본문 수정');
+
+      await typeBody(tester, 'Tuesday');
+      await tap(tester, 'English');
+      await tap(tester, t.v5.compose.startAi);
+      expect(find.text(t.v5.compose.aiDraft), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(find.text(t.v5.compose.aiDraft), findsNothing);
+      expect(find.text(t.v5.compose.startAi), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'expiry rejects in-flight AI translation that used discarded Korean edits',
+    (tester) async {
+      final translateCompleter = Completer<String>();
+      repo.pendingTranslate = translateCompleter;
+      repo.notice = repo.notice.copyWith(
+        content: '<p>Monday</p>',
+        publishedAt: DateTime.now().add(const Duration(seconds: 2)),
+      );
+      await open(tester, edit: true);
+      await tap(tester, '본문 수정');
+
+      await typeBody(tester, 'Tuesday');
+      await tap(tester, 'English');
+      await tester.tap(find.text(t.v5.compose.startAi));
+      await tester.pump();
+
+      await tester.pump(const Duration(seconds: 3));
+      translateCompleter.complete('<p>Stale Tuesday</p>');
+      await tester.pumpAndSettle();
+
+      expect(find.text(t.v5.compose.aiDraft), findsNothing);
+      expect(find.text(t.v5.compose.startAi), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'classic NoticeEditPage offers retry when full notice load fails',
+    (tester) async {
+      settings.useV5 = false;
+      repo.failGetNotice = true;
+      final noticeBloc = NoticeBloc(repo, sl(), initial: repo.notice);
+      final writeBloc = NoticeWriteBloc(repo, repo);
+      final editRouter = RootStackRouter.build(
+        routes: [
+          AutoRoute(
+            initial: true,
+            page: PageInfo('ClassicEdit', builder: (_) => const NoticeEditPage()),
+          ),
+        ],
+      );
+      addTearDown(noticeBloc.close);
+      addTearDown(writeBloc.close);
+      addTearDown(editRouter.dispose);
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: noticeBloc),
+              BlocProvider.value(value: writeBloc),
+            ],
+            child: MaterialApp.router(
+              routerConfig: editRouter.config(
+                navigatorObservers: () => [AutoRouteObserver()],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      noticeBloc.add(const NoticeEvent.getFull());
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final retryFinder = find.text(t.v5.retry);
+      expect(retryFinder, findsOneWidget);
+
+      repo.failGetNotice = false;
+      await tester.tap(retryFinder);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(retryFinder, findsNothing);
+      expect(noticeBloc.state.isFull, isTrue);
+    },
+  );
 }

@@ -85,7 +85,12 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       if (current == null) return;
       final previousFull = state._full ?? FullNotice.notLoaded;
       try {
-        emit(_Loading(current.copyWith(publishedAt: DateTime.now())));
+        emit(
+          _Loading(
+            current.copyWith(publishedAt: DateTime.now()),
+            full: previousFull,
+          ),
+        );
         _analyticsRepository.logEvent(
           EventType.action,
           AnalyticsEvent.noticeSendNotification(current.id),
@@ -105,9 +110,9 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         if (state.isDeleted) return;
         final latest = state.entity ?? current;
         final full = state._full ?? previousFull;
-        final restored = full == FullNotice.loaded
-            ? _applyOverrides(latest.copyWith(publishedAt: current.publishedAt))
-            : current;
+        final restored = _applyOverrides(
+          latest.copyWith(publishedAt: current.publishedAt),
+        );
         emit(
           NoticeState.error(
             e.toString(),
@@ -121,8 +126,9 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     on<_Delete>((event, emit) async {
       final current = state.entity;
       if (current == null) return;
+      final previousFull = state._full ?? FullNotice.notLoaded;
       try {
-        emit(_Loading(current));
+        emit(_Loading(current, full: previousFull));
         _analyticsRepository.logEvent(
           EventType.action,
           AnalyticsEvent.noticeDelete(current.id),
@@ -131,14 +137,16 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         V5FeedCubit.notifyDeleted(current.id);
         emit(const _Deleted());
       } catch (e) {
+        final restored = _applyOverrides(state.entity ?? current);
+        final full = state._full ?? previousFull;
         emit(
           NoticeState.error(
             e.toString(),
             statusCode: e.statusCode,
-            entity: current,
+            entity: restored,
           ),
         );
-        emit(_Loaded(current));
+        emit(_Loaded(restored, full: full));
       }
     });
     on<_AddReaction>(
@@ -319,7 +327,10 @@ sealed class NoticeState with _$NoticeState {
     NoticeEntity entity, {
     @Default(FullNotice.notLoaded) FullNotice full,
   }) = _Loaded;
-  const factory NoticeState.loading(NoticeEntity entity) = _Loading;
+  const factory NoticeState.loading(
+    NoticeEntity entity, {
+    @Default(FullNotice.notLoaded) FullNotice full,
+  }) = _Loading;
   const factory NoticeState.deleted() = _Deleted;
   const factory NoticeState.error(
     String message, {
@@ -335,7 +346,10 @@ sealed class NoticeState with _$NoticeState {
   bool get isLoaded => this is _Loaded;
   bool get isFull => _full == FullNotice.loaded;
   bool get isFullFailed => _full == FullNotice.failed;
-  FullNotice? get _full => mapOrNull(loaded: (state) => state.full);
+  FullNotice? get _full => mapOrNull(
+    loaded: (state) => state.full,
+    loading: (state) => state.full,
+  );
 
   /// The same state showing [entity].
   NoticeState withEntity(NoticeEntity entity) => maybeMap(

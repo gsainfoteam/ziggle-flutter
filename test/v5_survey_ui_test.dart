@@ -483,8 +483,14 @@ void main() {
         isEmpty,
       );
 
-      // Pop covering route -> banner becomes visible and logs exposure once.
+      // Pop covering route -> banner must not log while exit transition still covers it,
+      // then logs once when the covering route has fully dismissed.
       navKey.currentState!.pop();
+      await tester.pump();
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_banner'),
+        isEmpty,
+      );
       await tester.pumpAndSettle();
       expect(find.byType(V5SurveyBanner), findsOneWidget);
       expect(

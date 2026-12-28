@@ -329,4 +329,26 @@ void main() {
     await publish(server.notice, draft);
     expect(server.additions, ['2 ko 내일까지예요', '3 ko 내일까지예요']);
   });
+
+  test(
+    'reopening Edit after partial additional-notice publish attaches English without reposting Korean',
+    () async {
+      final server = _Server(bilingual: true)..failing.add('additionalEnglish');
+      const draft = NoticeWriteDraftEntity(
+        additionalContent: {Language.ko: '월요일에 진행합니다', Language.en: 'Monday'},
+      );
+      start(server);
+      await publish(server.notice, draft);
+      expect(failed(), isTrue);
+      expect(server.additions, ['2 ko 월요일에 진행합니다']);
+
+      // Simulate closing and reopening Edit (new NoticeWriteBloc without _editBase).
+      server.failing.clear();
+      start(server);
+      await publish(server.notice, draft);
+      expect(done(), isTrue);
+      expect(issue(), isNull);
+      expect(server.additions, ['2 ko 월요일에 진행합니다', '2 en Monday']);
+    },
+  );
 }
