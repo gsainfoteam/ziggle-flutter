@@ -1167,6 +1167,87 @@ void main() {
     },
   );
 
+  test(
+    'failed revalidation while a search is loading leaves loading state cleanly',
+    () async {
+      final pending = <Completer<NoticeListEntity>>[];
+      final initialNotice = NoticeModel(
+        id: 1,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: '2024 seminar',
+        content: 'Body',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final repo = _ManualListRepo(pending);
+      final searchBloc = NoticeListBloc(repo);
+      addTearDown(searchBloc.close);
+
+      // Start initial search (stays in _Loading).
+      searchBloc.add(const NoticeListEvent.load(NoticeType.all, query: '2024'));
+      await pumpEventQueue();
+      expect(searchBloc.state.isLoading, isTrue);
+      expect(pending, hasLength(1));
+
+      // Update triggers revalidation while initial load is in flight.
+      V5FeedCubit.notifyUpdated(initialNotice.copyWith(title: '2024 updated'));
+      await pumpEventQueue();
+      expect(pending, hasLength(2));
+
+      // Revalidation fails -> bloc must exit _Loading (emit error) instead of hanging.
+      pending[1].completeError(StateError('offline'));
+      await pumpEventQueue();
+      expect(searchBloc.state.isLoading, isFalse);
+      expect(searchBloc.state.mapOrNull(error: (_) => true), isTrue);
+
+      // Late initial search response is ignored.
+      pending[0].complete(NoticeListEntity(total: 1, list: [initialNotice]));
+      await pumpEventQueue();
+      expect(searchBloc.state.isLoading, isFalse);
+    },
+  );
+
+  test(
+    'syncUpdated during an in-flight non-search refresh is not reverted by the stale response',
+    () async {
+      final pending = <Completer<NoticeListEntity>>[];
+      final oldNotice = NoticeModel(
+        id: 1,
+        views: 0,
+        createdAt: DateTime(2026),
+        publishedAt: DateTime(2026),
+        title: 'Old title',
+        content: 'Body',
+        reactions: const [],
+        author: const AuthorModel(name: '작성자', uuid: 'a'),
+        category: NoticeCategory.etc,
+      );
+      final repo = _ManualListRepo(pending);
+      final listBloc = NoticeListBloc(repo);
+      addTearDown(listBloc.close);
+
+      listBloc.add(const NoticeListEvent.load(NoticeType.all));
+      await pumpEventQueue();
+      pending[0].complete(NoticeListEntity(total: 1, list: [oldNotice]));
+      await pumpEventQueue();
+      expect(listBloc.state.notices.single.titles.current, 'Old title');
+
+      // Start refresh, then receive an updated title before refresh finishes.
+      listBloc.add(const NoticeListEvent.refresh());
+      await pumpEventQueue();
+      V5FeedCubit.notifyUpdated(oldNotice.copyWith(title: 'New title'));
+      await pumpEventQueue();
+
+      // Refresh returns stale server snapshot -> new title must stay.
+      pending[1].complete(NoticeListEntity(total: 1, list: [oldNotice]));
+      await pumpEventQueue();
+      expect(listBloc.state.notices.single.titles.current, 'New title');
+    },
+  );
+
   testWidgets(
     'retry button after failed pagination keeps page 1 and retries load(more: true)',
     (tester) async {
@@ -1317,6 +1398,27 @@ class _QueuedSearchRepo extends Fake implements NoticeRepository {
     }
     final completer = Completer<NoticeListEntity>();
     revalidations.add(completer);
+    return completer.future;
+  }
+}
+
+class _ManualListRepo extends Fake implements NoticeRepository {
+  _ManualListRepo(this.requests);
+
+  final List<Completer<NoticeListEntity>> requests;
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+    String? authorId,
+  }) {
+    final completer = Completer<NoticeListEntity>();
+    requests.add(completer);
     return completer.future;
   }
 }

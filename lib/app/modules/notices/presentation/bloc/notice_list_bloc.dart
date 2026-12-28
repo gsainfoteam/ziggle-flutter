@@ -22,6 +22,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
   String? query;
   int _generation = 0;
   final _pendingDeletedIds = <int>{};
+  final _pendingUpdated = <int, NoticeEntity>{};
   late final StreamSubscription<int> _deletedSub;
   late final StreamSubscription<NoticeEntity> _updatedSub;
 
@@ -35,6 +36,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     on<_SearchEvent>((event, emit) async {
       final generation = ++_generation;
       _pendingDeletedIds.clear();
+      _pendingUpdated.clear();
       try {
         if (event is _Load) {
           emit(const _Loading());
@@ -46,7 +48,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
             groupId: _type == NoticeType.group ? query : null,
           );
           if (generation != _generation) return;
-          final filtered = _filterDeleted(notices.list);
+          final filtered = _applyPending(notices.list);
           final removedCount = notices.list.length - filtered.length;
           emit(
             _Loaded(
@@ -71,6 +73,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       if (type == null) return;
       final generation = ++_generation;
       _pendingDeletedIds.clear();
+      _pendingUpdated.clear();
       try {
         emit(_Loading(notices: state.notices, total: state.total));
         final notices = await _repository.getNotices(
@@ -79,7 +82,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
           groupId: type == NoticeType.group ? query : null,
         );
         if (generation != _generation) return;
-        final filtered = _filterDeleted(notices.list);
+        final filtered = _applyPending(notices.list);
         final removedCount = notices.list.length - filtered.length;
         emit(
           _Loaded(
@@ -107,6 +110,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       if (type == null || state is! _Loaded) return;
       final generation = ++_generation;
       _pendingDeletedIds.clear();
+      _pendingUpdated.clear();
       try {
         if (state.notices.length >= state.total) return;
         emit(_Loading(notices: state.notices, total: state.total));
@@ -119,9 +123,11 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
         if (generation != _generation) return;
         final existing = {
           for (final n in state.notices)
-            if (!_pendingDeletedIds.contains(n.id)) n.id: n,
+            if (!_pendingDeletedIds.contains(n.id))
+              n.id: _pendingUpdated[n.id] ?? n,
           for (final n in notices.list)
-            if (!_pendingDeletedIds.contains(n.id)) n.id: n,
+            if (!_pendingDeletedIds.contains(n.id))
+              n.id: _pendingUpdated[n.id] ?? n,
         };
         final merged = existing.values.toList();
         emit(
@@ -144,6 +150,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     });
     on<_SyncDeleted>((event, emit) {
       _pendingDeletedIds.add(event.id);
+      _pendingUpdated.remove(event.id);
       final next = state.notices.where((n) => n.id != event.id).toList();
       if (next.length == state.notices.length) return;
       final total = (state.total - 1).clamp(next.length, state.total);
@@ -151,6 +158,7 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
     });
     on<_SyncUpdated>((event, emit) async {
       final updated = event.notice;
+      _pendingUpdated[updated.id] = updated;
       final index = state.notices.indexWhere((n) => n.id == updated.id);
       if (index != -1) {
         final next = List<NoticeEntity>.from(state.notices);
@@ -189,8 +197,18 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
             ),
           ),
         );
-      } catch (_) {
-        // Keep the in-place updated results if silent revalidation fails.
+      } catch (e) {
+        if (isClosed ||
+            generation != _generation ||
+            query?.trim() != activeQuery ||
+            !state.isLoading) {
+          return;
+        }
+        if (state.notices.isEmpty) {
+          emit(_Error(e.toString(), statusCode: e.statusCode));
+        } else {
+          emit(_Loaded(notices: state.notices, total: state.total));
+        }
       }
     });
     on<_AddLike>((event, emit) async {
@@ -249,6 +267,11 @@ class NoticeListBloc extends Bloc<NoticeListEvent, NoticeListState> {
       _pendingDeletedIds.isEmpty
       ? list
       : list.where((n) => !_pendingDeletedIds.contains(n.id)).toList();
+
+  List<NoticeEntity> _applyPending(List<NoticeEntity> list) => [
+    for (final n in list)
+      if (!_pendingDeletedIds.contains(n.id)) _pendingUpdated[n.id] ?? n,
+  ];
 
   NoticeListState _withNotices(List<NoticeEntity> notices, int total) =>
       switch (state) {
