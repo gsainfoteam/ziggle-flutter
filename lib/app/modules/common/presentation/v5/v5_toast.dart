@@ -40,6 +40,7 @@ class V5Toast extends StatelessWidget {
   static const _bottomGap = 12.0;
   static const _tabBarHeight = 64.0;
 
+  static GlobalKey<NavigatorState>? rootNavigatorKey;
   static OverlayEntry? _activeEntry;
 
   static void dismiss() {
@@ -49,14 +50,16 @@ class V5Toast extends StatelessWidget {
     entry?.dispose();
   }
 
-  static void show(
+  static bool show(
     BuildContext context, {
     required String message,
     ToastType type = ToastType.error,
     Duration duration = displayDuration,
   }) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
+    final overlay =
+        Overlay.maybeOf(context, rootOverlay: true) ??
+        rootNavigatorKey?.currentState?.overlay;
+    if (overlay == null) return false;
 
     dismiss();
 
@@ -81,6 +84,7 @@ class V5Toast extends StatelessWidget {
     );
     overlay.insert(entry);
     _activeEntry = entry;
+    return true;
   }
 
   @override
