@@ -786,8 +786,110 @@ void main() {
         final notices = fallbackCubit.state.feed.notices;
         // Keeps genuine House Union notice #51 + academic #10, excludes #50 and #52.
         expect(notices.map((n) => n.id).toList(), [51, 10]);
-        // Does NOT think there are 4251 more unfiltered pages to fetch.
+        // Short page (< limit) marks stream exhausted, so total reflects emitted count.
         expect(fallbackCubit.state.feed.total, 2);
+      },
+    );
+
+    test(
+      'unfiltered server fallback continues scanning past mixed first page to find later House Union notices',
+      () async {
+        final base = DateTime(2026, 12, 25, 12);
+        final academicItems = [
+          noticeItem(
+            id: 10,
+            createdAt: base.subtract(const Duration(minutes: 20)),
+            authorUuid: otherUuid,
+            authorName: '학사팀',
+            category: NoticeCategory.academic,
+          ),
+        ];
+        // Page 1 (10 items): all unrelated authors. Page 2: contains House Union #60.
+        final unfilteredAll = [
+          for (var i = 0; i < 10; i++)
+            noticeItem(
+              id: 50 + i,
+              createdAt: base.subtract(Duration(minutes: i)),
+              authorUuid: otherUuid,
+              authorName: '일반작성자',
+              category: NoticeCategory.etc,
+            ),
+          noticeItem(
+            id: 60,
+            createdAt: base.subtract(const Duration(minutes: 15)),
+            authorUuid: houseUuid,
+            authorName: '하우스연합회',
+            category: NoticeCategory.etc,
+          ),
+          noticeItem(
+            id: 61,
+            createdAt: base.subtract(const Duration(minutes: 16)),
+            authorUuid: otherUuid,
+            authorName: '일반작성자',
+            category: NoticeCategory.etc,
+          ),
+        ];
+
+        final fallbackRepo = _AcademicMergeRepo(
+          academic: academicItems,
+          house: unfilteredAll,
+        );
+        final fallbackCubit = V5FeedCubit(
+          fallbackRepo,
+          houseUnionAuthorId: houseUuid,
+        );
+        addTearDown(fallbackCubit.close);
+
+        await fallbackCubit.select(NoticeType.academic);
+        expect(
+          fallbackCubit.state.feed.notices.map((n) => n.id).toList(),
+          [60, 10],
+        );
+      },
+    );
+
+    test(
+      'unfiltered server with no House Union matches respects refill budget and still emits academic notices',
+      () async {
+        final base = DateTime(2026, 12, 25, 12);
+        final academicItems = [
+          for (var i = 0; i < 3; i++)
+            noticeItem(
+              id: 10 + i,
+              createdAt: base.subtract(Duration(minutes: i)),
+              authorUuid: otherUuid,
+              authorName: '학사팀',
+              category: NoticeCategory.academic,
+            ),
+        ];
+        final unfilteredAll = [
+          for (var i = 0; i < 150; i++)
+            noticeItem(
+              id: 1000 + i,
+              createdAt: base.subtract(Duration(minutes: i)),
+              authorUuid: otherUuid,
+              authorName: '일반작성자',
+              category: NoticeCategory.etc,
+            ),
+        ];
+
+        final fallbackRepo = _AcademicMergeRepo(
+          academic: academicItems,
+          house: unfilteredAll,
+        );
+        final fallbackCubit = V5FeedCubit(
+          fallbackRepo,
+          houseUnionAuthorId: houseUuid,
+        );
+        addTearDown(fallbackCubit.close);
+
+        await fallbackCubit.select(NoticeType.academic);
+        expect(
+          fallbackCubit.state.feed.notices.map((n) => n.id).toList(),
+          [10, 11, 12],
+        );
+        // 1 academic request + at most 10 house refill rounds.
+        expect(fallbackRepo.requestedAuthorIds.length, lessThanOrEqualTo(10));
       },
     );
 
