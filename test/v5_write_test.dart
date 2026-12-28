@@ -95,6 +95,7 @@ class _Repository extends Fake
   bool failWriteForeignOnce = false;
   Completer<void>? pendingWriteForeign;
   bool failSaveDraft = false;
+  bool failSaveDraftOnce = false;
   bool failWrite = false;
   bool failGetNotice = false;
   Object? translateError;
@@ -118,6 +119,10 @@ class _Repository extends Fake
       (noticeId == null ? saved : savedByNotice[noticeId])?.toEntity();
   @override
   Future<void> saveDraft(NoticeWriteDraftEntity draft, {int? noticeId}) async {
+    if (failSaveDraftOnce) {
+      failSaveDraftOnce = false;
+      throw StateError('transient disk error');
+    }
     if (failSaveDraft) throw StateError('disk full');
     final model = NoticeWriteDraftModel.fromEntity(draft);
     if (noticeId == null) {
@@ -1178,6 +1183,29 @@ void main() {
         expect(bloc.state.mapOrNull(done: (s) => s.issue), NoticePublishIssue.englishMissing);
         expect(repo.saved, isNull);
         expect(repo.savedByNotice[42], isNull);
+      },
+    );
+
+    test(
+      'retries saving linked English after foreign write failure if pre-request save failed transiently',
+      () async {
+        repo
+          ..saved = bilingual
+          ..failSaveDraftOnce = true
+          ..failWriteForeignOnce = true;
+        final bloc = NoticeWriteBloc(repo, repo)
+          ..add(const NoticeWriteEvent.init())
+          ..add(const NoticeWriteEvent.publish());
+        await pumpEventQueue();
+        addTearDown(bloc.close);
+
+        expect(
+          bloc.state.mapOrNull(done: (s) => s.issue),
+          NoticePublishIssue.englishMissing,
+        );
+        expect(repo.saved, isNull);
+        expect(repo.savedByNotice[42]?.publishedNoticeId, 42);
+        expect(repo.savedByNotice[42]?.titles, {Language.en: 'English title'});
       },
     );
 

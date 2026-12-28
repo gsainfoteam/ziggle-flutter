@@ -162,11 +162,13 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
               bodies: {Language.en: draft.bodies[Language.en]!},
               aiTranslated: draft.aiTranslated,
             );
+            var savedLinked = false;
             try {
               await _draftSaveRepository.saveDraft(
                 unsentEnglish,
                 noticeId: notice.id,
               );
+              savedLinked = true;
             } catch (_) {}
             await _draftSaveRepository.deleteDraft().catchError((_) {});
             try {
@@ -178,11 +180,21 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
                 lang: Language.en,
                 deadline: draft.deadline,
               );
-              await _draftSaveRepository
-                  .deleteDraft(noticeId: notice.id)
-                  .catchError((_) {});
+              if (savedLinked) {
+                await _draftSaveRepository
+                    .deleteDraft(noticeId: notice.id)
+                    .catchError((_) {});
+              }
             } catch (_) {
               issue = NoticePublishIssue.englishMissing;
+              if (!savedLinked) {
+                try {
+                  await _draftSaveRepository.saveDraft(
+                    unsentEnglish,
+                    noticeId: notice.id,
+                  );
+                } catch (_) {}
+              }
             }
           } else {
             await _draftSaveRepository.deleteDraft().catchError((_) {});
