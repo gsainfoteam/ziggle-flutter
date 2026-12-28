@@ -571,14 +571,7 @@ class _V5DetailAttachments extends StatelessWidget {
 
   Future<void> _openUrl(String url) async {
     V5Haptics.selection();
-    final launch =
-        onLaunchUrl ??
-        (target) => launchUrlString(target, mode: LaunchMode.externalApplication);
-    try {
-      await launch(url);
-    } catch (_) {
-      // Ignore malformed URLs or platform launch failures.
-    }
+    await (onLaunchUrl ?? launchUrlString)(url);
   }
 
   Future<void> _openDocument(
@@ -616,6 +609,7 @@ class _V5DetailAttachments extends StatelessWidget {
               identifier: 'notice.detail.crawledUrl',
               button: true,
               label: '$viewOriginal, ${labels.crawledUrl}',
+              onTap: () => _openUrl(url),
               excludeSemantics: true,
               child: ZigglePressable(
                 onPressed: () => _openUrl(url),
@@ -680,6 +674,7 @@ class _V5DetailAttachments extends StatelessWidget {
               Semantics(
                 button: true,
                 label: '${labels.documents}: ${doc.name}',
+                onTap: () => _openDocument(context, doc),
                 excludeSemantics: true,
                 child: ZigglePressable(
                   onPressed: () => _openDocument(context, doc),

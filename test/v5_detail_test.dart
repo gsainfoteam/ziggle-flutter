@@ -732,15 +732,17 @@ void main() {
           lessThanOrEqualTo(tester.getTopLeft(find.byType(V5DetailActions)).dy),
         );
 
-        // Localized Semantics labels exist on original link and document rows.
-        expect(
-          tester.getSemantics(find.text('원문 보기')).label,
-          contains('원문 보기'),
-        );
-        expect(
-          tester.getSemantics(find.text('모집안내서_최종본.pdf')).label,
-          contains('모집안내서_최종본.pdf'),
-        );
+        // Screen readers can read and activate every row.
+        for (final (text, label) in [
+          ('원문 보기', '원문 보기, 원본 링크'),
+          ('모집안내서_최종본.pdf', '첨부파일: 모집안내서_최종본.pdf'),
+          ('행사포스터.png', '첨부파일: 행사포스터.png'),
+        ]) {
+          expect(
+            tester.getSemantics(find.text(text)),
+            containsSemantics(label: label, isButton: true, hasTapAction: true),
+          );
+        }
       } finally {
         semantics.dispose();
       }
