@@ -154,6 +154,9 @@ class _Repository extends Fake
   }
 
   @override
+  Future<void> deleteNotice(int id) async => requests.add('delete $id');
+
+  @override
   Future<NoticeEntity> writeForeign({
     required int id,
     String? title,
@@ -980,6 +983,36 @@ void main() {
       expect(repo.requests, [
         'write recruit [] 한국어 제목 <p>한국어 본문</p>',
         'en 42 English title <p>English body</p>',
+        'en 42 English title <p>English body</p>',
+      ]);
+    },
+  );
+
+  test(
+    'editing the Korean draft after a partial publish replaces the created notice',
+    () async {
+      final bloc = NoticeWriteBloc(repo, repo);
+      addTearDown(bloc.close);
+      NoticeWriteDraftEntity draft(String korean) => NoticeWriteDraftEntity(
+        titles: const {Language.ko: '한국어 제목', Language.en: 'English title'},
+        bodies: {Language.ko: korean, Language.en: '<p>English body</p>'},
+        type: NoticeType.recruit,
+      );
+      bloc.add(NoticeWriteEvent.replaceDraft(draft('<p>처음 본문</p>')));
+      repo.failWriteForeignOnce = true;
+      bloc.add(const NoticeWriteEvent.publish());
+      await pumpEventQueue();
+      expect(bloc.state.mapOrNull(error: (_) => true), isTrue);
+      repo.requests.clear();
+
+      bloc.add(NoticeWriteEvent.replaceDraft(draft('<p>고친 본문</p>')));
+      bloc.add(const NoticeWriteEvent.publish());
+      await pumpEventQueue();
+
+      expect(bloc.state.mapOrNull(done: (_) => true), isTrue);
+      expect(repo.requests, [
+        'delete 42',
+        'write recruit [] 한국어 제목 <p>고친 본문</p>',
         'en 42 English title <p>English body</p>',
       ]);
     },

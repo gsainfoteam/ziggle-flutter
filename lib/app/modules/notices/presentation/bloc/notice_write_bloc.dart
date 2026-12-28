@@ -20,13 +20,13 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final NoticeRepository _repository;
   final DraftSaveRepository _draftSaveRepository;
   _EditProgress? _editProgress;
-  NoticeEntity? _createdNotice;
+  ({NoticeEntity notice, NoticeWriteDraftEntity korean})? _created;
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
     on<_Init>((event, emit) async {
       _editProgress = null;
-      _createdNotice = null;
+      _created = null;
       try {
         final draft = await _draftSaveRepository.getDraft();
         emit(_Draft(draft ?? NoticeWriteDraftEntity()));
@@ -98,17 +98,25 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
           V5FeedCubit.notifyUpdated(notice);
           emit(_Done(draft, notice));
         } else {
-          final notice =
-              _createdNotice ??
-              (_createdNotice = await _repository.write(
-                title: draft.titles[Language.ko]!,
-                content: draft.bodies[Language.ko]!,
-                type: draft.type!,
-                tags: draft.tags,
-                images: draft.images,
-                deadline: draft.deadline,
-                group: draft.group,
-              ));
+          final korean = _koreanPart(draft);
+          // A partly published notice can't take every edit, so replace it.
+          if (_created case final created? when created.korean != korean) {
+            await _repository.deleteNotice(created.notice.id);
+            _created = null;
+          }
+          final created = _created ??= (
+            notice: await _repository.write(
+              title: draft.titles[Language.ko]!,
+              content: draft.bodies[Language.ko]!,
+              type: draft.type!,
+              tags: draft.tags,
+              images: draft.images,
+              deadline: draft.deadline,
+              group: draft.group,
+            ),
+            korean: korean,
+          );
+          final notice = created.notice;
           if (draft.bodies.containsKey(Language.en)) {
             await _repository.writeForeign(
               id: notice.id,
@@ -119,7 +127,7 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
               deadline: draft.deadline,
             );
           }
-          _createdNotice = null;
+          _created = null;
           await _draftSaveRepository.deleteDraft().catchError((_) {});
           emit(_Done(draft, notice));
         }
@@ -138,6 +146,13 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
       }
     });
   }
+
+  static NoticeWriteDraftEntity _koreanPart(NoticeWriteDraftEntity draft) =>
+      draft.copyWith(
+        titles: {Language.ko: draft.titles[Language.ko]!},
+        bodies: {Language.ko: draft.bodies[Language.ko]!},
+        aiTranslated: false,
+      );
 
   Future<NoticeEntity> _publishEdit(
     NoticeEntity previous,
