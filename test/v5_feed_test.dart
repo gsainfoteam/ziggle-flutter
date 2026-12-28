@@ -47,6 +47,7 @@ class _Repository extends Fake implements NoticeRepository {
   List<NoticeEntity>? saved;
   List<NoticeEntity>? feedItems;
   Future<NoticeListEntity>? nextBookmarks;
+  Completer<void>? bookmarkGate;
   int? searchTotal;
 
   @override
@@ -80,6 +81,7 @@ class _Repository extends Fake implements NoticeRepository {
 
   @override
   Future<void> setBookmark(int id, bool bookmarked) async {
+    await bookmarkGate?.future;
     if (fail) throw StateError('offline');
     notice = notice.copyWith(isBookmarked: bookmarked);
   }
@@ -233,6 +235,22 @@ void main() {
     expect(cubit.state.bookmarks.notices, [retained]);
     expect(cubit.state.bookmarks.total, 1);
   });
+
+  test(
+    'a bookmark saved after its list closes still reaches the other lists',
+    () async {
+      await cubit.load(V5List.feed);
+      final written = V5FeedCubit(repo);
+      final gate = repo.bookmarkGate = Completer<void>();
+      final save = written.toggleBookmark(repo.notice);
+      await written.close();
+
+      gate.complete();
+      await save;
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.feed.notices.single.isBookmarked, isTrue);
+    },
+  );
 
   test(
     'bookmark changes are published in write order during reloads',
