@@ -896,6 +896,73 @@ void main() {
         );
         // 1 academic request + at most 10 house refill rounds.
         expect(fallbackRepo.requestedAuthorIds.length, lessThanOrEqualTo(10));
+        expect(fallbackCubit.state.feed.total, greaterThan(3));
+      },
+    );
+
+    test(
+      'unfiltered server continues across multiple refill-budget loadMore calls until later House Union notice is found',
+      () async {
+        final base = DateTime(2026, 12, 25, 12);
+        final academicItems = [
+          for (var i = 0; i < 3; i++)
+            noticeItem(
+              id: 10 + i,
+              createdAt: base.subtract(Duration(minutes: i)),
+              authorUuid: otherUuid,
+              authorName: '학사팀',
+              category: NoticeCategory.academic,
+            ),
+        ];
+        // 250 raw items where the only House Union notice sits at index 225,
+        // beyond two 10-round (100-item) refill budgets.
+        final unfilteredAll = [
+          for (var i = 0; i < 250; i++)
+            noticeItem(
+              id: 2000 + i,
+              createdAt: base.subtract(Duration(minutes: i + 10)),
+              authorUuid: i == 225 ? houseUuid : otherUuid,
+              authorName: i == 225 ? '하우스연합회' : '일반작성자',
+              category: NoticeCategory.etc,
+            ),
+        ];
+
+        final fallbackRepo = _AcademicMergeRepo(
+          academic: academicItems,
+          house: unfilteredAll,
+        );
+        final fallbackCubit = V5FeedCubit(
+          fallbackRepo,
+          houseUnionAuthorId: houseUuid,
+        );
+        addTearDown(fallbackCubit.close);
+
+        // Page 1 (offsets 0..99): 0 house matches, emits 3 academic notices, keeps hasMore.
+        await fallbackCubit.select(NoticeType.academic);
+        expect(
+          fallbackCubit.state.feed.notices.map((n) => n.id).toList(),
+          [10, 11, 12],
+        );
+        expect(fallbackCubit.state.feed.total, greaterThan(3));
+        expect(fallbackRepo.requestedAuthorIds.length, 10);
+
+        // 1st loadMore (offsets 100..199): 0 new matches, but cursor progressed so total stays > 3.
+        await fallbackCubit.load(V5List.feed, more: true);
+        expect(
+          fallbackCubit.state.feed.notices.map((n) => n.id).toList(),
+          [10, 11, 12],
+        );
+        expect(fallbackCubit.state.feed.total, greaterThan(3));
+        expect(fallbackRepo.requestedAuthorIds.length, 20);
+
+        // 2nd loadMore (offsets 200..249): finds House Union notice #2225 and finishes cleanly.
+        await fallbackCubit.load(V5List.feed, more: true);
+        expect(
+          fallbackCubit.state.feed.notices.map((n) => n.id).toList(),
+          [10, 11, 12, 2225],
+        );
+        expect(fallbackCubit.state.feed.total, 4);
+        expect(fallbackRepo.requestedAuthorIds.length, 25);
       },
     );
 

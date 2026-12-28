@@ -202,7 +202,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
             if (!request.deletedIds.contains(n.id)) n.id: request.merge(n),
         };
         final notices = items.values.toList();
-        final stalled = more && notices.length == offset;
+        final stalled = more && notices.length == offset && !page.progressed;
         final total = !page.hasMore || stalled
             ? notices.length
             : (page.estimatedTotal > notices.length
@@ -454,8 +454,17 @@ class _AcademicHouseCursor {
     _house.removeDeleted(id);
   }
 
-  Future<({List<NoticeEntity> items, bool hasMore, int estimatedTotal})>
+  Future<
+    ({
+      List<NoticeEntity> items,
+      bool hasMore,
+      int estimatedTotal,
+      bool progressed,
+    })
+  >
   nextPage({int pageSize = _pageSize}) async {
+    final startAcademicOffset = _academic.offset;
+    final startHouseOffset = _house.offset;
     final result = <NoticeEntity>[];
     for (var round = 0; round < _maxRefillRounds && result.length < pageSize; round++) {
       _dropEmitted(_academic);
@@ -534,12 +543,17 @@ class _AcademicHouseCursor {
     _dropEmitted(_house);
     final hasMore = _academic.hasMore || _house.hasMore;
     final remaining = _academic.remainingEstimate + _house.remainingEstimate;
+    final progressed =
+        result.isNotEmpty ||
+        _academic.offset > startAcademicOffset ||
+        _house.offset > startHouseOffset;
     return (
       items: result,
       hasMore: hasMore,
       estimatedTotal: hasMore
           ? _emittedIds.length + (remaining > 0 ? remaining : 1)
           : _emittedIds.length,
+      progressed: progressed,
     );
   }
 
