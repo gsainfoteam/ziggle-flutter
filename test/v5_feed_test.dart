@@ -26,6 +26,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_bookmarks_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_deadline_chip.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_notice_card.dart';
@@ -1545,6 +1546,31 @@ void main() {
       );
     },
   );
+
+  testWidgets('V5DeadlineChip updates from D-Day to overdue once deadline passes', (
+    tester,
+  ) async {
+    var current = DateTime(2026, 12, 28, 12, 0, 0);
+    final deadline = current.add(const Duration(seconds: 5));
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: V5DeadlineChip(deadline, now: () => current),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('D-Day'), findsOneWidget);
+    expect(find.text(t.notice.dDay.overdue), findsNothing);
+
+    current = deadline.add(const Duration(milliseconds: 2));
+    await tester.pump(const Duration(seconds: 5, milliseconds: 2));
+
+    expect(find.text('D-Day'), findsNothing);
+    expect(find.text(t.notice.dDay.overdue), findsOneWidget);
+  });
 }
 
 class _DeferredLikeRepo extends Fake implements NoticeRepository {
