@@ -843,4 +843,45 @@ void main() {
       expect(find.text(t.v5.licensesEmpty), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'chatbot unavailable toast from tab shell is positioned above V5NavigationBar',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      V5NavigationBar.debugIsNative = false;
+      addTearDown(() => V5NavigationBar.debugIsNative = null);
+      addTearDown(V5Toast.dismiss);
+      sl.registerSingleton<NoticeRepository>(_Notices());
+
+      final shellRouter = _ShellRouter();
+      addTearDown(shellRouter.dispose);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(393, 852),
+              viewPadding: EdgeInsets.only(bottom: 34),
+            ),
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<UserBloc>.value(value: userBloc),
+                BlocProvider<AuthBloc>.value(value: authBloc),
+              ],
+              child: MaterialApp.router(routerConfig: shellRouter.config()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel(t.v5.chatbot));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(V5Toast), findsOneWidget);
+      final toastBottom = tester.getBottomLeft(find.byType(V5Toast)).dy;
+      // Plain bottom without tab bar would be 852 - (34 + 12) = 806; with tab bar it sits ~64px higher.
+      expect(toastBottom, lessThan(756));
+    },
+  );
 }

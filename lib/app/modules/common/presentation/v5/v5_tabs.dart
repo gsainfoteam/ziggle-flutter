@@ -24,7 +24,7 @@ class V5Tabs extends StatelessWidget {
   });
 
   final bool obscured;
-  final VoidCallback onChatbotPressed;
+  final ValueChanged<BuildContext> onChatbotPressed;
   final ValueChanged<AnalyticsEvent> onPageChanged;
 
   static const _events = [
@@ -51,7 +51,7 @@ class V5Tabs extends StatelessWidget {
                 bottomNavigationBar: V5NavigationBar(
                   selectedIndex: tabs.activeIndex,
                   obscured: obscured,
-                  onChatbotPressed: onChatbotPressed,
+                  onChatbotPressed: () => onChatbotPressed(context),
                   onDestinationSelected: (index) {
                     if (index != tabs.activeIndex) V5Haptics.selection();
                     AnalyticsRepository.click(_events[index]);
