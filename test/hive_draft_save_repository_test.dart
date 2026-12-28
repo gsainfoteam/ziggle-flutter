@@ -150,7 +150,7 @@ void main() {
   });
 
   test(
-    'legacy shared-key draft is purged on init and never auto-restored to any account',
+    'legacy shared-key draft is preserved on disk without auto-restoring to any account',
     () async {
       // Close the initial repo/box and seed the legacy shared key directly.
       await HiveDraftSaveRepository.dispose(draftRepo);
@@ -166,18 +166,20 @@ void main() {
       draftRepo = HiveDraftSaveRepository(userRepo, channelRepo);
       await draftRepo.init();
 
-      userRepo.subject.add(_user('user-b'));
-      await pumpEventQueue();
-      expect(await draftRepo.getDraft(), isNull);
+      // Neither account A nor account B auto-restores the legacy shared draft.
+      for (final uuid in ['user-a', 'user-b']) {
+        userRepo.subject.add(_user(uuid));
+        await pumpEventQueue();
+        expect(await draftRepo.getDraft(), isNull);
+      }
 
-      // Even if a legacy key existed in the box, getDraft still ignores it.
+      // The legacy shared-key entry remains intact on disk.
       final liveBox = Hive.box<NoticeWriteDraftModel>('_ziggle_4_draft');
-      expect(liveBox.containsKey('_ziggle_4_draft'), isFalse);
-      await liveBox.put(
-        '_ziggle_4_draft',
-        NoticeWriteDraftModel.fromEntity(_draft('주입된 공용 초안')),
+      expect(liveBox.containsKey('_ziggle_4_draft'), isTrue);
+      expect(
+        liveBox.get('_ziggle_4_draft')?.toEntity().titles[Language.ko],
+        '예전 공용 초안',
       );
-      expect(await draftRepo.getDraft(), isNull);
     },
   );
 

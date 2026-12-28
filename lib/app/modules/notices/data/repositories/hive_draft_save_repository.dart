@@ -14,7 +14,6 @@ import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart
 @Singleton(as: DraftSaveRepository, dispose: HiveDraftSaveRepository.dispose)
 class HiveDraftSaveRepository implements DraftSaveRepository {
   static const _boxKey = '_ziggle_4_draft';
-  static const _legacyDraftKey = '_ziggle_4_draft';
 
   final UserRepository _userRepository;
   final ApiChannelRepository _apiChannelRepository;
@@ -69,10 +68,6 @@ class HiveDraftSaveRepository implements DraftSaveRepository {
     } catch (_) {
       await Hive.deleteBoxFromDisk(_boxKey);
       _box = await Hive.openBox<NoticeWriteDraftModel>(_boxKey);
-    }
-    // Never auto-restore unowned drafts saved under the legacy shared key.
-    if (_box.containsKey(_legacyDraftKey)) {
-      await _box.delete(_legacyDraftKey);
     }
   }
 
