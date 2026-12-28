@@ -89,8 +89,8 @@ class V5FeedCubit extends Cubit<V5FeedState> {
   late final StreamSubscription<NoticeEntity> _updatedSub;
   final _requests = <V5List, _PageRequest>{};
   final _failedLoadMore = <V5List, bool>{};
-  final _savingBookmarks = <int>{};
-  final _savingLikes = <int>{};
+  static final _savingBookmarks = <int>{};
+  static final _savingLikes = <int>{};
   _AcademicHouseCursor? _academicCursor;
 
   @override

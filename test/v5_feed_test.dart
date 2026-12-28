@@ -1504,6 +1504,89 @@ void main() {
       expect(cubit.state.feed.total, 1);
     },
   );
+
+  test(
+    'in-flight like toggle blocks competing toggle on another V5FeedCubit so rollback restores server state',
+    () async {
+      final gateA = Completer<NoticeEntity>();
+      final repoA = _DeferredLikeRepo(gateA);
+      final repoB = _DeferredLikeRepo(Completer<NoticeEntity>());
+      final cubitA = V5FeedCubit(repoA);
+      final cubitB = V5FeedCubit(repoB);
+      addTearDown(cubitA.close);
+      addTearDown(cubitB.close);
+
+      await cubitA.load(V5List.written);
+      await cubitB.load(V5List.feed);
+      final initial = cubitA.state.written.notices.single;
+      expect(initial.reacted(NoticeReaction.like), isFalse);
+
+      // Cubit A starts liking notice #1 -> broadcasts optimistic liked state to B.
+      final futureA = cubitA.toggleLike(initial);
+      await pumpEventQueue();
+      expect(
+        cubitB.state.feed.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+
+      // Cubit A closes while request A is still in-flight; B tries to toggle
+      // the optimistic state, which must be ignored while A is pending.
+      await cubitA.close();
+      await cubitB.toggleLike(cubitB.state.feed.notices.single);
+      expect(repoB.calls, 0);
+
+      // Request A fails -> rolls back B to original unliked state cleanly.
+      gateA.completeError(StateError('network error'));
+      await expectLater(futureA, throwsStateError);
+      await pumpEventQueue();
+      expect(
+        cubitB.state.feed.notices.single.reacted(NoticeReaction.like),
+        isFalse,
+      );
+    },
+  );
+}
+
+class _DeferredLikeRepo extends Fake implements NoticeRepository {
+  _DeferredLikeRepo(this.likeCompleter);
+
+  final Completer<NoticeEntity> likeCompleter;
+  int calls = 0;
+
+  static final _notice = NoticeModel(
+    id: 909,
+    views: 0,
+    createdAt: DateTime(2026),
+    publishedAt: DateTime(2026),
+    title: 'Shared notice',
+    content: 'Body',
+    reactions: const [],
+    author: const AuthorModel(name: '작성자', uuid: 'a'),
+    category: NoticeCategory.etc,
+  );
+
+  @override
+  Future<NoticeListEntity> getNotices({
+    int? offset,
+    int? limit,
+    String? search,
+    List<String> tags = const [],
+    NoticeType type = NoticeType.all,
+    String? groupId,
+    String? authorId,
+  }) async => NoticeListEntity(total: 1, list: [_notice]);
+
+  @override
+  Future<NoticeEntity> addReaction(int id, String emoji) {
+    calls++;
+    return likeCompleter.future;
+  }
+
+  @override
+  Future<NoticeEntity> removeReaction(int id, String emoji) {
+    calls++;
+    return likeCompleter.future;
+  }
 }
 
 class _AcademicMergeRepo extends Fake implements NoticeRepository {
