@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:html/parser.dart' as html;
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/functions/preview_text.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
@@ -51,7 +51,7 @@ class V5PreviewPage extends StatelessWidget {
           V5NoticeCard.preview(
             notice: notice,
             deadline: deadline,
-            body: html.parseFragment(notice.contents.current).text ?? '',
+            body: previewText(notice.contents.current),
           ),
           V5Button(
             label: t.close,

@@ -168,6 +168,7 @@ extension NoticeEntityExtension on NoticeEntity {
 
   NoticeEntity copyWith({
     DateTime? publishedAt,
+    Map<Language, String>? contents,
     List<NoticeReactionEntity>? reactions,
     bool? isBookmarked,
   }) => NoticeEntity(
@@ -180,7 +181,7 @@ extension NoticeEntityExtension on NoticeEntity {
     deletedAt: deletedAt,
     tags: tags,
     titles: titles,
-    contents: contents,
+    contents: contents ?? this.contents,
     additionalContents: additionalContents,
     reactions: reactions ?? this.reactions,
     author: author,

@@ -1040,6 +1040,20 @@ void main() {
     );
   });
 
+  test('an updated notice keeps a plain text body in its card', () async {
+    await cubit.load(V5List.feed);
+    V5FeedCubit.notifyUpdated(
+      cubit.state.feed.notices.single.copyWith(
+        contents: {Language.ko: '<p>첫 줄 &amp; <b>강조</b></p><p>둘째 줄</p>'},
+      ),
+    );
+    await pumpEventQueue();
+    expect(
+      cubit.state.feed.notices.single.contents[Language.ko],
+      '첫 줄 & 강조\n둘째 줄',
+    );
+  });
+
   testWidgets(
     'retry button after failed pagination keeps page 1 and retries load(more: true)',
     (tester) async {
