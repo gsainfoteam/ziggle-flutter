@@ -80,6 +80,7 @@
     "share": "공유",
     "fire": "불 반응",
     "viewOriginal": "원문 보기",
+    "linkOpenFailed": "링크를 열 수 없어요.",
     "licensesEmpty": "표시할 오픈소스 라이선스가 없어요",
     "licensesLoadFailed": "오픈소스 라이선스를 불러오지 못했어요.",
     "a11y": {

@@ -80,6 +80,7 @@
     "share": "Share",
     "fire": "Fire reaction",
     "viewOriginal": "View original",
+    "linkOpenFailed": "Could not open the link.",
     "licensesEmpty": "No open source licenses to show",
     "licensesLoadFailed": "Could not load open source licenses.",
     "a11y": {

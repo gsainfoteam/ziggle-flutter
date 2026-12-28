@@ -80,6 +80,7 @@
     "share": "共有",
     "fire": "炎のリアクション",
     "viewOriginal": "原文を見る",
+    "linkOpenFailed": "リンクを開けませんでした。",
     "licensesEmpty": "表示するオープンソースライセンスがありません",
     "licensesLoadFailed": "オープンソースライセンスを読み込めませんでした。",
     "a11y": {

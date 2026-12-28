@@ -12,6 +12,7 @@ import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/platform_view_stretch_scroll_behavior.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/data/dio/status_code.dart';
@@ -569,9 +570,33 @@ class _V5DetailAttachments extends StatelessWidget {
   final List<NoticeDocumentEntity> documents;
   final Future<bool> Function(String url)? onLaunchUrl;
 
-  Future<void> _openUrl(String url) async {
+  static bool _isSupportedUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return false;
+    final scheme = uri.scheme.toLowerCase();
+    return scheme == 'http' || scheme == 'https';
+  }
+
+  Future<void> _openUrl(BuildContext context, String url) async {
     V5Haptics.selection();
-    await (onLaunchUrl ?? launchUrlString)(url);
+    final target = url.trim();
+    var opened = false;
+    if (_isSupportedUrl(target)) {
+      try {
+        final launch =
+            onLaunchUrl ??
+            (value) => launchUrlString(
+              value,
+              mode: LaunchMode.externalApplication,
+            );
+        opened = await launch(target);
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (!opened && context.mounted) {
+      V5Toast.show(context, message: context.t.v5.linkOpenFailed);
+    }
   }
 
   Future<void> _openDocument(
@@ -580,13 +605,20 @@ class _V5DetailAttachments extends StatelessWidget {
   ) async {
     if (doc.isImage) {
       V5Haptics.selection();
+      final target = doc.url.trim();
+      if (!_isSupportedUrl(target)) {
+        if (context.mounted) {
+          V5Toast.show(context, message: context.t.v5.linkOpenFailed);
+        }
+        return;
+      }
       await NoticeImageViewer.show(
         context,
-        images: [CachedNetworkImageProvider(doc.url)],
+        images: [CachedNetworkImageProvider(target)],
       );
       return;
     }
-    await _openUrl(doc.url);
+    await _openUrl(context, doc.url);
   }
 
   @override
@@ -609,10 +641,10 @@ class _V5DetailAttachments extends StatelessWidget {
               identifier: 'notice.detail.crawledUrl',
               button: true,
               label: '$viewOriginal, ${labels.crawledUrl}',
-              onTap: () => _openUrl(url),
+              onTap: () => _openUrl(context, url),
               excludeSemantics: true,
               child: ZigglePressable(
-                onPressed: () => _openUrl(url),
+                onPressed: () => _openUrl(context, url),
                 behavior: HitTestBehavior.opaque,
                 haptic: false,
                 child: Padding(

@@ -13,6 +13,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_button.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
@@ -1026,6 +1027,99 @@ void main() {
         expect(copy.forbidden, isNotEmpty);
         expect(copy.failed, isNotEmpty);
         expect(copy.goBack, isNotEmpty);
+      }
+    });
+  });
+
+  group('V5DetailContent attachment link failure handling (R11)', () {
+    testWidgets(
+      'handles false return, thrown exception, and unsupported schemes with a v5 error toast',
+      (tester) async {
+        addTearDown(V5Toast.dismiss);
+        await tester.binding.setSurfaceSize(const Size(393, 852));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final attempted = <String>[];
+        Future<bool> Function(String) launcher = (url) async {
+          attempted.add(url);
+          return false;
+        };
+
+        final item = notice.copyWith(
+          crawledUrl: 'https://www.gist.ac.kr/original',
+          documents: const [
+            NoticeDocumentModel(
+              url: 'https://files.example.com/throws.pdf',
+              name: '예외문서.pdf',
+            ),
+            NoticeDocumentModel(
+              url: 'javascript:alert(1)',
+              name: '잘못된스킴.pdf',
+            ),
+          ],
+        );
+        repo.notice = item;
+
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<UserBloc>(create: (_) => _User('reader')),
+                BlocProvider(
+                  create: (_) => NoticeBloc(repo, sl(), initial: item),
+                ),
+                BlocProvider(create: (_) => ShareCubit(repo)),
+                BlocProvider(create: (_) => CopyLinkCubit(repo)),
+              ],
+              child: MaterialApp(
+                home: RouteEntrance(
+                  animation: const AlwaysStoppedAnimation(0.0),
+                  child: V5DetailContent(
+                    notice: item,
+                    onLaunchUrl: (url) => launcher(url),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // 1) Returning false shows v5 error toast.
+        await tester.tap(find.text('원문 보기'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(attempted, ['https://www.gist.ac.kr/original']);
+        expect(find.text('링크를 열 수 없어요.'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+
+        // 2) Throwing exception is caught and shows v5 error toast.
+        launcher = (url) async {
+          attempted.add(url);
+          throw StateError('launcher crashed');
+        };
+        await tester.tap(find.text('예외문서.pdf'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(attempted.last, 'https://files.example.com/throws.pdf');
+        expect(find.text('링크를 열 수 없어요.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(seconds: 3));
+
+        // 3) Unsupported scheme is blocked without calling launcher and shows toast.
+        final callsBefore = attempted.length;
+        await tester.tap(find.text('잘못된스킴.pdf'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(attempted.length, callsBefore);
+        expect(find.text('링크를 열 수 없어요.'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+      },
+    );
+
+    test('all four locales define v5.linkOpenFailed', () async {
+      for (final locale in AppLocale.values) {
+        expect((await locale.build()).v5.linkOpenFailed, isNotEmpty);
       }
     });
   });
