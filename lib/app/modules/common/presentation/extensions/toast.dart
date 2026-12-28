@@ -14,16 +14,17 @@ extension BuildContextX on BuildContext {
   }) {
     if (statusCode == 401) return;
     if (UiMode.useV5) {
-      V5Toast.show(
+      if (V5Toast.show(
         this,
         message: message,
         type: type,
         duration: duration ?? V5Toast.displayDuration,
-      );
-      return;
+      )) {
+        return;
+      }
     }
-    ScaffoldMessenger.of(this)
-      ..clearSnackBars()
+    ScaffoldMessenger.maybeOf(this)
+      ?..clearSnackBars()
       ..showSnackBar(
         SnackBar(
           content: Text(message),

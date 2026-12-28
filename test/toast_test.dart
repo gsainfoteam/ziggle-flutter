@@ -211,4 +211,47 @@ void main() {
     expect(plainBottom, closeTo(806, 1));
     expect(tabBottom, lessThan(plainBottom - 50));
   });
+
+  testWidgets(
+    'v5 mode shows V5Toast above Navigator via rootNavigatorKey and falls back to SnackBar when no Overlay exists',
+    (tester) async {
+      sl.registerSingleton<HiveSettingRepository>(_V5Settings());
+      addTearDown(() async {
+        V5Toast.rootNavigatorKey = null;
+        V5Toast.dismiss();
+        await sl.reset();
+      });
+
+      final navKey = GlobalKey<NavigatorState>();
+      late BuildContext builderContext;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          builder: (context, child) {
+            builderContext = context;
+            return child!;
+          },
+          home: const Scaffold(body: Text('login')),
+        ),
+      );
+
+      // Without rootNavigatorKey, builderContext has no Overlay -> falls back to SnackBar.
+      builderContext.showToast('로그인 실패');
+      await tester.pump();
+      expect(find.byType(V5Toast), findsNothing);
+      expect(find.widgetWithText(SnackBar, '로그인 실패'), findsOneWidget);
+
+      // 401 is still suppressed even via fallback.
+      builderContext.showToast('무시', statusCode: 401);
+      await tester.pump();
+      expect(find.text('무시'), findsNothing);
+
+      // With rootNavigatorKey attached (like App), builderContext shows V5Toast via Navigator overlay.
+      V5Toast.rootNavigatorKey = navKey;
+      builderContext.showToast('인증 오류');
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(V5Toast, '인증 오류'), findsOneWidget);
+    },
+  );
 }
