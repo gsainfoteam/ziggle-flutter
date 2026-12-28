@@ -508,6 +508,34 @@ void main() {
     expect(find.text('발행 옵션'), findsOneWidget);
   });
 
+  testWidgets('a failed draft save keeps the editor open with an error', (
+    tester,
+  ) async {
+    await open(tester);
+    await typeBody(tester, '저장할 본문');
+    repo.failSaveDraft = true;
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('임시 저장하고 나가기'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('변경 사항을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.byType(V5ComposePage), findsOneWidget);
+    expect(
+      find.textContaining('저장할 본문', findRichText: true),
+      findsOneWidget,
+    );
+
+    repo.failSaveDraft = false;
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, '임시 저장하고 나가기');
+    expect(find.text('Home'), findsOneWidget);
+    expect(repo.saved?.bodies[Language.ko], contains('저장할 본문'));
+  });
+
   testWidgets('deadline-only changes preserve noon and midnight', (
     tester,
   ) async {
