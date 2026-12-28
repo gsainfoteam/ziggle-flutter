@@ -59,6 +59,12 @@ abstract class NoticeApi {
     @Body() CreateForeignNoticeModel model,
   );
 
+  @PATCH('{id}/bookmark')
+  Future<void> setBookmark(
+    @Path('id') int id,
+    @Field('bookmarked') bool bookmarked,
+  );
+
   @POST('{id}/reaction')
   Future<NoticeModel> addReaction(
     @Path('id') int id,

@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/toast.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/core/presentation/bloc/link_bloc.dart';
 import 'package:ziggle/app/modules/core/presentation/bloc/messaging_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
@@ -26,6 +27,7 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    V5Toast.rootNavigatorKey = _appRouter.navigatorKey;
     return AnnotatedRegion(
       value: const SystemUiOverlayStyle(
         systemNavigationBarColor: Palette.white,

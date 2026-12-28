@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lottie/lottie.dart';
 import 'package:url_launcher/url_launcher_string.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_button.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_row_button.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
@@ -14,6 +15,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/user/domain/entities/user_entity.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/app/modules/user/presentation/v5/v5_profile_page.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/app/values/palette.dart';
 import 'package:ziggle/app/values/strings.dart';
@@ -36,6 +38,10 @@ class _ProfilePageState extends State<ProfilePage>
 
   @override
   Widget build(BuildContext context) {
+    if (UiMode.useV5 &&
+        context.select((UserBloc bloc) => bloc.state.user != null)) {
+      return const V5ProfilePage();
+    }
     return Scaffold(
       body: SingleChildScrollView(
         controller: ScrollController(),
@@ -87,6 +93,20 @@ class _Layout extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 40),
+            if (UiMode.useV5)
+              const V5UiModeCard()
+            else
+              ZiggleRowButton(
+                showChevron: false,
+                title: Expanded(child: Text(context.t.v5.useV5)),
+                trailingIcon: Switch.adaptive(
+                  value: false,
+                  activeTrackColor: Palette.primary,
+                  onChanged: (enabled) => UiMode.change(context, enabled),
+                ),
+                onPressed: () => UiMode.change(context, true),
+              ),
+            const SizedBox(height: 20),
             ZiggleRowButton(
               leadingIcon: Assets.icons.setting.svg(),
               title: Text(context.t.user.setting.title),

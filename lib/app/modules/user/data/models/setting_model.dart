@@ -10,6 +10,8 @@ sealed class SettingModel with _$SettingModel {
   const factory SettingModel({
     required String language,
     @Default(false) bool developerOption,
+    @Default(false) bool useV5,
+    @Default(false) bool v5PromptShown,
   }) = _SettingModel;
 
   factory SettingModel.init() => SettingModel(

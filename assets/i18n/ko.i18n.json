@@ -1,4 +1,230 @@
 {
+  "v5": {
+    "compose": {
+      "bodyHint": "내용을 입력하세요\n일정, 장소, 신청 방법, 문의처를 함께 적으면\n읽는 사람이 다시 묻지 않아도 돼요.",
+      "englishPrompt": "영어 공지도 함께 올릴까요?",
+      "englishHint": "영어 공지는 선택 사항이에요.\n작성하지 않아도 발행할 수 있어요.",
+      "startAi": "AI로 번역해서 시작하기",
+      "manual": "직접 작성하기",
+      "sharedPhotos(plural, param=count)": {
+        "one": "사진 ${count}장",
+        "other": "사진 ${count}장"
+      },
+      "removeEnglish": "영어 버전 빼기",
+      "aiDraft": "AI가 번역한 초안이에요",
+      "aiCheck": "발행 전에 내용을 한 번 확인해 주세요",
+      "cancelAi": "AI 번역 취소",
+      "photos": "사진 ${count}",
+      "shared": "한국어와 공유됨",
+      "requiredLabel": "필수",
+      "optional": "(선택)",
+      "destination": "피드의 '${category}' 탭에 올라가요",
+      "due": "마감일",
+      "tags": "태그",
+      "englishVersion": "영어 버전",
+      "written": "작성됨",
+      "none": "없음",
+      "publish": "발행하기",
+      "publishPrompt": "이대로 발행할까요?",
+      "language": "언어",
+      "feedCard": "피드 카드",
+      "cardPreview": "피드 카드 미리보기",
+      "cardHint": "피드 목록에서는 이렇게 보여요",
+      "justNow": "방금 전",
+      "close": "닫기",
+      "timeRemaining": "수정 가능 시간 ${time} 남음",
+      "expired": "수정 가능한 시간이 지났어요",
+      "addEnglish": "영어 공지 작성",
+      "additional": "추가 공지 작성",
+      "timeLabel": "수정 가능 시간",
+      "cannotEdit": "수정할 수 없어요",
+      "expiredHint": "공지 작성 후 15분이 지나\n더 이상 공지를 수정할 수 없어요.",
+      "ok": "확인",
+      "additionalHint": "추가로 알릴 내용을 입력하세요",
+      "changeDue": "마감일 변경",
+      "today": "오늘",
+      "translateUnavailable": "지금은 번역을 사용할 수 없어요. 잠시 후 다시 시도해 주세요."
+    },
+    "sendNowTitle": "지금 바로 알림을 보낼까요?",
+    "sendNowDescription": "알림을 보내면 공지를 수정할 수 없어요.",
+    "sendNow": "알림 보내기",
+    "deleteTitle": "공지를 삭제할까요?",
+    "deleteDescription": "삭제한 공지는 되돌릴 수 없어요.",
+    "logoutTitle": "로그아웃할까요?",
+    "bookmark": "북마크",
+    "reportNotice": "공지 신고",
+    "useV5": "새 UI 사용",
+    "all": "전체",
+    "academic": "학사 · 하우스",
+    "recruit": "모집",
+    "event": "행사",
+    "general": "일반",
+    "deadline": "마감임박",
+    "bookmarks": "북마크",
+    "noBookmarks": "북마크한 공지가 없어요",
+    "bookmarkHint": "공지 카드의 북마크 버튼을 누르면 여기에 모여요",
+    "noWrittenNotices": "아직 쓴 공지가 없어요",
+    "writtenNoticesHint": "작성 탭에서 첫 공지를 올려 보세요",
+    "promo": {
+      "potgName": "팟쥐",
+      "potgTitle": "택시 같이 탈 사람을 모아요",
+      "potgDesc": "시간과 목적지가 맞는 택시팟을 찾아요",
+      "bbosongName": "뽀송",
+      "bbosongTitle": "세탁실, 가기 전에 확인해요",
+      "bbosongDesc": "빈 세탁기와 건조기를 미리 볼 수 있어요"
+    },
+    "search": "공지 검색",
+    "searchHint": "검색 키워드를 입력해 보세요",
+    "noResults": "‘$query’에 대한 검색 결과가 없어요",
+    "retry": "다시 시도",
+    "share": "공유",
+    "fire": "불 반응",
+    "viewOriginal": "원문 보기",
+    "linkOpenFailed": "링크를 열 수 없어요.",
+    "licensesEmpty": "표시할 오픈소스 라이선스가 없어요",
+    "licensesLoadFailed": "오픈소스 라이선스를 불러오지 못했어요.",
+    "a11y": {
+      "reactionCrying": "우는 반응",
+      "reactionSurprised": "놀람 반응",
+      "reactionThinking": "고민 반응",
+      "reactionSad": "당황 반응",
+      "formatH1": "제목 1",
+      "formatH2": "제목 2",
+      "formatBold": "굵게",
+      "formatItalic": "기울임꼴",
+      "formatLink": "링크 삽입",
+      "formatBullet": "글머리 기호 목록",
+      "formatUnderline": "밑줄",
+      "hideKeyboard": "키보드 숨기기",
+      "languageToggle": "언어 전환"
+    },
+    "clear": "지우기",
+    "empty": "공지가 없어요",
+    "saveFailed": "변경 사항을 저장하지 못했어요. 다시 시도해 주세요.",
+    "chatbot": "챗봇",
+    "write": "작성",
+    "accountHint": "회원 정보 수정 · 아이디 및 비밀번호 변경",
+    "myNotices": "내가 쓴 공지",
+    "settingHint": "알림 · 언어 · 정보",
+    "notificationOn": "알림이 켜져 있어요",
+    "notificationOff": "알림이 꺼져 있어요",
+    "newUiHint": "피드, 탭 바, 북마크에 새 디자인을 적용해요",
+    "termsOfService": "서비스 이용약관",
+    "team": "학생회 정보국 인포팀",
+    "prompt": {
+      "badge": "NEW",
+      "title": "새로운 UI를 시험해 보시겠어요?",
+      "description": "피드, 탭 바, 북마크 화면이 새롭게 바뀌어요.\n내 정보에서 언제든 이전 화면으로 되돌릴 수 있어요.",
+      "highlightWrite": "새로워진 피드와 하단 탭 바",
+      "highlightBookmark": "북마크 탭에서 저장한 공지 모아 보기",
+      "tryNow": "새 UI 사용해 보기",
+      "later": "다음에 할게요",
+      "previewAuthor": "인포팀",
+      "previewTitle": "2026 봄학기 신규 부원 모집 안내",
+      "previewBody": "지스트 학생들의 더 나은 캠퍼스 생활을 함께 만들어 갈 부원을 모집합니다."
+    },
+    "survey": {
+      "oldUi": "이전 UI",
+      "newUi": "새 UI",
+      "same": "비슷해요",
+      "unsure": "잘 모르겠어요",
+      "oldDislikePrompt": "새 UI에서 어떤 점이 아쉬웠나요?",
+      "next": "다음",
+      "submit": "보내기",
+      "close": "닫기",
+      "commentLabel": "더 하고 싶은 말이 있나요? (선택)",
+      "doneTitle": "답변을 잘 받았어요",
+      "banner": {
+        "homeTitle": "새 UI, 이전보다 편해졌나요?",
+        "homeDesc": "화면 3개를 비교하는 짧은 질문이에요.",
+        "writeTitle": "방금 쓴 작성 화면, 어땠나요?",
+        "writeDesc": "작성 화면 3개를 비교하는 짧은 질문이에요."
+      },
+      "profile": {
+        "homeTitle": "새 UI 피드백 보내기",
+        "homeSubtitle": "화면 3개를 비교하는 짧은 질문이에요",
+        "writeTitle": "공지 작성 피드백 보내기",
+        "writeSubtitle": "작성 화면이 어땠는지 알려 주세요"
+      },
+      "home": {
+        "feedTitle": "공지를 훑어보기에\n어느 쪽이 더 편했나요?",
+        "feedDesc": "화면을 누르면 바로 다음으로 넘어가요.",
+        "feedReasons": {
+          "photoSmall": "사진이 작아요",
+          "lessBody": "본문이 덜 보여요",
+          "textSmall": "글씨가 작아요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "categoryTitle": "원하는 종류의 공지를 찾기에\n어느 쪽이 더 편했나요?",
+        "categoryDesc": "카테고리 탭이 홈 상단으로 옮겨졌어요.",
+        "categoryReasons": {
+          "tabHidden": "탭이 눈에 안 띄어요",
+          "categoryMissing": "원하는 종류가 없어요",
+          "swipeHard": "옆으로 넘기기 불편해요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "detailFooterTitle": "반응·공유 버튼은\n어느 쪽이 더 쓰기 편했나요?",
+        "detailFooterDesc": "공지를 끝까지 내리면 나오는 부분이에요.",
+        "detailFooterReasons": {
+          "hardToFind": "버튼을 찾기 어려워요",
+          "tooBig": "자리를 너무 차지해요",
+          "reactionHard": "반응 고르기 불편해요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "overallTitle": "앞으로 어떤 UI를\n계속 쓰고 싶으세요?",
+        "keepNew": "새 UI를 계속 쓸래요",
+        "newIfImproved": "조금 고치면 새 UI를 쓸래요",
+        "backToOld": "이전 UI로 돌아가고 싶어요",
+        "commentPlaceholder": "불편했던 순간을 한 줄로 적어 주세요.",
+        "doneDesc": "보내 주신 의견은 새 UI를 고치는 데 쓸게요.\n더 생각나는 점은 내 정보 > 새 UI 피드백에 남겨 주세요."
+      },
+      "write": {
+        "composeTitle": "제목·본문·사진을 넣기에\n어느 쪽이 더 편했나요?",
+        "composeDesc": "화면을 누르면 바로 다음으로 넘어가요.",
+        "composeReasons": {
+          "inputSmall": "입력 칸이 좁아요",
+          "photoHard": "사진 넣기 불편해요",
+          "formatHard": "서식을 쓰기 어려워요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "optionsTitle": "분류·마감일·태그를 정하기에\n어느 쪽이 더 편했나요?",
+        "optionsDesc": "발행하기 전에 고르는 화면이에요.",
+        "optionsReasons": {
+          "deadlineHard": "마감일 고르기 불편해요",
+          "tagHard": "태그 넣기 불편해요",
+          "cluttered": "한눈에 안 들어와요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "confirmTitle": "발행 직전 확인 단계는\n어느 쪽이 더 나았나요?",
+        "confirmDesc": "주의사항과 발행할 내용을 한 화면에 모았어요.",
+        "confirmReasons": {
+          "tooMuch": "한 번에 볼 내용이 많아요",
+          "checkHard": "체크하기 번거로워요",
+          "summaryShort": "요약이 부족해요",
+          "unfamiliar": "익숙하지 않아요"
+        },
+        "overallTitle": "다음 공지도\n새 UI로 쓰고 싶으세요?",
+        "keepNew": "네, 새 UI로 쓸래요",
+        "newIfImproved": "조금 고치면 새 UI를 쓸래요",
+        "backToOld": "이전 UI로 쓰고 싶어요",
+        "commentPlaceholder": "공지를 쓰면서 막힌 곳을 적어 주세요.",
+        "doneDesc": "보내 주신 의견은 작성 화면을 고치는 데 쓸게요.\n더 생각나는 점은 내 정보 > 공지 작성 피드백에 남겨 주세요."
+      },
+      "revert": {
+        "badge": "새 UI를 껐어요",
+        "title": "어떤 점 때문에 돌아오셨나요?",
+        "desc": "해당하는 걸 모두 골라 주세요. 답하지 않고 닫아도 돼요.",
+        "reasons": {
+          "hardToRead": "공지가 눈에 잘 안 들어와요",
+          "menuMissing": "원하는 메뉴를 못 찾겠어요",
+          "slow": "느리거나 버벅여요",
+          "bug": "오류가 있어요",
+          "familiar": "그냥 이전이 익숙해요",
+          "justComparing": "잠깐 비교해 보는 중이에요"
+        }
+      }
+    }
+  },
   "navigation": {
     "home": "홈",
     "category": "카테고리",
@@ -158,6 +384,12 @@
       "etc": "일반"
     },
     "write": {
+      "result": {
+        "englishMissing": "한국어 공지는 게시됐어요. 영어 버전은 수정에서 다시 추가해 주세요.",
+        "postedKept": "수정한 내용을 게시했어요. 이미 올라간 영어 버전이나 추가 공지는 바꿀 수 없어서 그대로 두었어요.",
+        "refreshFailed": "수정한 내용은 게시됐어요. 공지를 다시 열면 확인할 수 있어요.",
+        "additionalKoreanPosted": "한국어 추가 공지는 이미 게시됐어요. 영어는 게시된 내용에 맞춰 수정에서 추가해 주세요."
+      },
       "title": "공지 작성",
       "pop": {
         "title": "그만두기",
@@ -269,7 +501,13 @@
       "views": "조회수",
       "crawledUrl": "원본 링크",
       "documents": "첨부파일",
-      "summary": "AI 요약"
+      "summary": "AI 요약",
+      "loadError": {
+        "notFound": "삭제되었거나 찾을 수 없는 공지예요.",
+        "forbidden": "이 공지를 볼 수 있는 권한이 없어요.",
+        "failed": "공지를 불러오지 못했어요.",
+        "goBack": "돌아가기"
+      }
     },
     "search": {
       "hint": "공지 검색",

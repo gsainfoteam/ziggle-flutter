@@ -27,6 +27,40 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('v5 is opt-in and survives reopening the settings box', () async {
+    expect(repo.useV5, isFalse);
+    await repo.setUseV5(true);
+    await repo.setLanguage(Language.ko);
+    await Hive.close();
+    repo = HiveSettingRepository();
+    await repo.init();
+    expect(repo.useV5, isTrue);
+    await repo.setUseV5(false);
+    expect(await repo.getLanguage(), Language.ko);
+    await Hive.close();
+    repo = HiveSettingRepository();
+    await repo.init();
+    expect(repo.useV5, isFalse);
+  });
+
+  test('v5PromptShown defaults to false, persists, and turns true on v5 opt-in', () async {
+    expect(repo.v5PromptShown, isFalse);
+    await repo.setV5PromptShown(true);
+    await Hive.close();
+    repo = HiveSettingRepository();
+    await repo.init();
+    expect(repo.v5PromptShown, isTrue);
+
+    await repo.setV5PromptShown(false);
+    expect(repo.v5PromptShown, isFalse);
+    await repo.setUseV5(true);
+    expect(repo.v5PromptShown, isTrue);
+    await Hive.close();
+    repo = HiveSettingRepository();
+    await repo.init();
+    expect(repo.v5PromptShown, isTrue);
+  });
+
   test('returns null when no language is saved', () async {
     expect(await repo.getLanguage(), isNull);
   });

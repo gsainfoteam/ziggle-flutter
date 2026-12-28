@@ -1,4 +1,230 @@
 {
+  "v5": {
+    "compose": {
+      "bodyHint": "Enter the details.\nInclude the date, location, how to apply, and a contact for questions.",
+      "englishPrompt": "Add an English version?",
+      "englishHint": "An English version is optional.\nYou can publish without one.",
+      "startAi": "Start with an AI translation",
+      "manual": "Write it myself",
+      "sharedPhotos(plural, param=count)": {
+        "one": "${count} photo",
+        "other": "${count} photos"
+      },
+      "removeEnglish": "Remove English version",
+      "aiDraft": "AI-translated draft",
+      "aiCheck": "Review before publishing.",
+      "cancelAi": "Undo translation",
+      "photos": "Photos: ${count}",
+      "shared": "Shared with Korean",
+      "requiredLabel": "Required",
+      "optional": "(Optional)",
+      "destination": "Appears in the ‘${category}’ tab",
+      "due": "Deadline",
+      "tags": "Tags",
+      "englishVersion": "English version",
+      "written": "Ready",
+      "none": "None",
+      "publish": "Publish",
+      "publishPrompt": "Publish this notice?",
+      "language": "Language",
+      "feedCard": "Feed card",
+      "cardPreview": "Feed card preview",
+      "cardHint": "This is how it will look in the feed.",
+      "justNow": "Just now",
+      "close": "Close",
+      "timeRemaining": "${time} left to edit",
+      "expired": "The editing period has ended.",
+      "addEnglish": "Add English version",
+      "additional": "Add an update",
+      "timeLabel": "Time left to edit",
+      "cannotEdit": "Editing closed",
+      "expiredHint": "You can only edit a notice within 15 minutes of posting.",
+      "ok": "OK",
+      "additionalHint": "Enter your update",
+      "changeDue": "Change deadline",
+      "today": "Today",
+      "translateUnavailable": "Translation is unavailable. Try again later."
+    },
+    "sendNowTitle": "Send a notification now?",
+    "sendNowDescription": "You can’t edit this notice after sending the notification.",
+    "sendNow": "Send notification",
+    "deleteTitle": "Delete this notice?",
+    "deleteDescription": "You can’t undo this action.",
+    "logoutTitle": "Log out?",
+    "bookmark": "Bookmark",
+    "reportNotice": "Report Notice",
+    "useV5": "Use new UI",
+    "all": "All",
+    "academic": "Academic · House",
+    "recruit": "Recruitment",
+    "event": "Events",
+    "general": "General",
+    "deadline": "Closing soon",
+    "bookmarks": "Bookmarks",
+    "noBookmarks": "No bookmarks yet",
+    "bookmarkHint": "Tap the bookmark button on a notice to save it here.",
+    "noWrittenNotices": "No notices written yet",
+    "writtenNoticesHint": "Post your first notice from the Write tab.",
+    "promo": {
+      "potgName": "Pot-G",
+      "potgTitle": "Find people to share a taxi",
+      "potgDesc": "Match a taxi pool by time and destination",
+      "bbosongName": "Bbosong",
+      "bbosongTitle": "Check the laundry room first",
+      "bbosongDesc": "See available washers and dryers in advance"
+    },
+    "search": "Search notices",
+    "searchHint": "Enter a search term",
+    "noResults": "No results for “$query”",
+    "retry": "Retry",
+    "share": "Share",
+    "fire": "Fire reaction",
+    "viewOriginal": "View original",
+    "linkOpenFailed": "Could not open the link.",
+    "licensesEmpty": "No open source licenses to show",
+    "licensesLoadFailed": "Could not load open source licenses.",
+    "a11y": {
+      "reactionCrying": "Crying reaction",
+      "reactionSurprised": "Surprised reaction",
+      "reactionThinking": "Thinking reaction",
+      "reactionSad": "Anguished reaction",
+      "formatH1": "Heading 1",
+      "formatH2": "Heading 2",
+      "formatBold": "Bold",
+      "formatItalic": "Italic",
+      "formatLink": "Insert link",
+      "formatBullet": "Bulleted list",
+      "formatUnderline": "Underline",
+      "hideKeyboard": "Hide keyboard",
+      "languageToggle": "Switch language"
+    },
+    "clear": "Clear",
+    "empty": "No notices yet",
+    "saveFailed": "Could not save changes. Please try again.",
+    "chatbot": "Chatbot",
+    "write": "Write",
+    "accountHint": "Edit profile · Change ID and password",
+    "myNotices": "My Notices",
+    "settingHint": "Notifications · Language · About",
+    "notificationOn": "Notifications are on",
+    "notificationOff": "Notifications are off",
+    "newUiHint": "Applies the new design to the feed, tab bar, and bookmarks",
+    "termsOfService": "Terms of Service",
+    "team": "GIST Students’ Association, Infoteam",
+    "prompt": {
+      "badge": "NEW",
+      "title": "Want to try the new UI?",
+      "description": "The feed, tab bar, and bookmarks have a fresh new look.\nYou can switch back anytime in My Info.",
+      "highlightWrite": "Redesigned feed and tab bar",
+      "highlightBookmark": "View saved notices in the Bookmarks tab",
+      "tryNow": "Try the new UI",
+      "later": "Maybe later",
+      "previewAuthor": "Infoteam",
+      "previewTitle": "2026 Spring New Member Recruitment",
+      "previewBody": "We are looking for new members to build a better campus experience at GIST."
+    },
+    "survey": {
+      "oldUi": "Old UI",
+      "newUi": "New UI",
+      "same": "About the same",
+      "unsure": "Not sure",
+      "oldDislikePrompt": "What felt lacking in the new UI?",
+      "next": "Next",
+      "submit": "Send",
+      "close": "Close",
+      "commentLabel": "Anything else to add? (Optional)",
+      "doneTitle": "Thanks for your feedback",
+      "banner": {
+        "homeTitle": "Is the new UI easier to use?",
+        "homeDesc": "A quick survey comparing 3 screens.",
+        "writeTitle": "How was the new notice editor?",
+        "writeDesc": "A quick survey comparing 3 editor screens."
+      },
+      "profile": {
+        "homeTitle": "Send new UI feedback",
+        "homeSubtitle": "A quick survey comparing 3 screens",
+        "writeTitle": "Send notice editor feedback",
+        "writeSubtitle": "Tell us how the new editor felt"
+      },
+      "home": {
+        "feedTitle": "Which was easier for\nbrowsing notices?",
+        "feedDesc": "Tap a screen to move straight to the next question.",
+        "feedReasons": {
+          "photoSmall": "Photos are too small",
+          "lessBody": "Shows less body text",
+          "textSmall": "Text is too small",
+          "unfamiliar": "Not used to it yet"
+        },
+        "categoryTitle": "Which was easier for\nfinding a notice category?",
+        "categoryDesc": "Category tabs moved to the top of the home screen.",
+        "categoryReasons": {
+          "tabHidden": "Tabs don't stand out",
+          "categoryMissing": "Missing a category I want",
+          "swipeHard": "Hard to swipe sideways",
+          "unfamiliar": "Not used to it yet"
+        },
+        "detailFooterTitle": "Which reaction & share buttons\nwere easier to use?",
+        "detailFooterDesc": "Shown at the bottom of a notice.",
+        "detailFooterReasons": {
+          "hardToFind": "Hard to find buttons",
+          "tooBig": "Takes too much space",
+          "reactionHard": "Hard to pick reactions",
+          "unfamiliar": "Not used to it yet"
+        },
+        "overallTitle": "Which UI would you like\nto keep using?",
+        "keepNew": "I'll keep using the new UI",
+        "newIfImproved": "New UI if a few things improve",
+        "backToOld": "I want to go back to the old UI",
+        "commentPlaceholder": "Share a moment that felt inconvenient.",
+        "doneDesc": "We'll use your feedback to improve the new UI.\nYou can share more anytime in My Info > Send new UI feedback."
+      },
+      "write": {
+        "composeTitle": "Which was easier for adding\ntitle, body, and photos?",
+        "composeDesc": "Tap a screen to move straight to the next question.",
+        "composeReasons": {
+          "inputSmall": "Input area is too small",
+          "photoHard": "Hard to add photos",
+          "formatHard": "Hard to use formatting",
+          "unfamiliar": "Not used to it yet"
+        },
+        "optionsTitle": "Which was easier for setting\ncategory, deadline, and tags?",
+        "optionsDesc": "The screen shown before publishing.",
+        "optionsReasons": {
+          "deadlineHard": "Hard to pick a deadline",
+          "tagHard": "Hard to add tags",
+          "cluttered": "Hard to take in at a glance",
+          "unfamiliar": "Not used to it yet"
+        },
+        "confirmTitle": "Which final confirmation step\nfelt better before publishing?",
+        "confirmDesc": "Guidelines and publishing summary are shown together.",
+        "confirmReasons": {
+          "tooMuch": "Too much to read at once",
+          "checkHard": "Tedious to check items",
+          "summaryShort": "Summary lacks detail",
+          "unfamiliar": "Not used to it yet"
+        },
+        "overallTitle": "Would you use the new UI\nfor your next notice?",
+        "keepNew": "Yes, I'll use the new UI",
+        "newIfImproved": "New UI if a few things improve",
+        "backToOld": "I want to use the old UI",
+        "commentPlaceholder": "Tell us where you got stuck while writing.",
+        "doneDesc": "We'll use your feedback to improve the editor.\nYou can share more anytime in My Info > Send notice editor feedback."
+      },
+      "revert": {
+        "badge": "New UI turned off",
+        "title": "What made you switch back?",
+        "desc": "Select all that apply. You can close without answering.",
+        "reasons": {
+          "hardToRead": "Notices are harder to scan",
+          "menuMissing": "Couldn't find a menu I needed",
+          "slow": "Feels slow or laggy",
+          "bug": "Ran into a bug",
+          "familiar": "Just more used to the old UI",
+          "justComparing": "Just comparing for a moment"
+        }
+      }
+    }
+  },
   "navigation": {
     "home": "Home",
     "category": "Categories",
@@ -158,6 +384,12 @@
       "etc": "General"
     },
     "write": {
+      "result": {
+        "englishMissing": "Your Korean notice is published. Add the English version again from Edit.",
+        "postedKept": "Your changes are published. English text or updates posted earlier can’t be changed and were left as they were.",
+        "refreshFailed": "Your changes are published. Reopen the notice to see them.",
+        "additionalKoreanPosted": "The Korean update is already published. Add the English version from Edit to match what was published."
+      },
       "title": "Write Notice",
       "pop": {
         "title": "Quit",
@@ -269,7 +501,13 @@
       "views": "View Count",
       "crawledUrl": "Original Link",
       "documents": "Attachment",
-      "summary": "AI Summary"
+      "summary": "AI Summary",
+      "loadError": {
+        "notFound": "This notice could not be found or has been deleted.",
+        "forbidden": "You do not have permission to view this notice.",
+        "failed": "Failed to load the notice.",
+        "goBack": "Go Back"
+      }
     },
     "search": {
       "hint": "Search Notice",

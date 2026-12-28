@@ -5,12 +5,16 @@ nextTypeId: 5
 types:
   SettingModel:
     typeId: 1
-    nextIndex: 2
+    nextIndex: 4
     fields:
       language:
         index: 0
       developerOption:
         index: 1
+      useV5:
+        index: 2
+      v5PromptShown:
+        index: 3
   NoticeWriteDraftModel:
     typeId: 2
     nextIndex: 5

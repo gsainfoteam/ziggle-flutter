@@ -30,6 +30,7 @@ class NoticeEntity {
   final List<ImageProvider> images;
   final List<NoticeDocumentEntity> documents;
   final bool isReminded;
+  final bool isBookmarked;
   final DateTime publishedAt;
   final NoticeGroupEntity? group;
   final NoticeCategory category;
@@ -53,6 +54,7 @@ class NoticeEntity {
     required this.images,
     required this.documents,
     required this.isReminded,
+    this.isBookmarked = false,
     required this.publishedAt,
     required this.group,
     required this.category,
@@ -84,6 +86,7 @@ class NoticeEntity {
     summary: null,
   );
   factory NoticeEntity.mock({
+    int id = 0,
     DateTime? deadline,
     required DateTime createdAt,
     List<String> tags = const [],
@@ -96,7 +99,7 @@ class NoticeEntity {
     bool isReminded = false,
     NoticeCategory category = NoticeCategory.etc,
   }) => NoticeEntity(
-    id: 0,
+    id: id,
     views: 0,
     langs: [Language.ko],
     deadline: deadline,
@@ -165,7 +168,9 @@ extension NoticeEntityExtension on NoticeEntity {
 
   NoticeEntity copyWith({
     DateTime? publishedAt,
+    Map<Language, String>? contents,
     List<NoticeReactionEntity>? reactions,
+    bool? isBookmarked,
   }) => NoticeEntity(
     id: id,
     views: views,
@@ -176,13 +181,14 @@ extension NoticeEntityExtension on NoticeEntity {
     deletedAt: deletedAt,
     tags: tags,
     titles: titles,
-    contents: contents,
+    contents: contents ?? this.contents,
     additionalContents: additionalContents,
     reactions: reactions ?? this.reactions,
     author: author,
     images: images,
     documents: documents,
     isReminded: isReminded,
+    isBookmarked: isBookmarked ?? this.isBookmarked,
     publishedAt: publishedAt ?? this.publishedAt,
     group: group,
     category: category,
@@ -245,6 +251,7 @@ extension NoticeEntityExtension on NoticeEntity {
     images: images,
     documents: documents,
     isReminded: isReminded,
+    isBookmarked: isBookmarked,
     publishedAt: publishedAt,
     group: group,
     category: category,

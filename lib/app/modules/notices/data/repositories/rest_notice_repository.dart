@@ -58,6 +58,21 @@ class RestNoticeRepository implements NoticeRepository {
   }
 
   @override
+  Future<NoticeListEntity> getBookmarks({int offset = 0}) =>
+      _api.getNotices(
+        GetNoticesQueryModel(
+          offset: offset,
+          my: NoticeMy.bookmarked,
+          orderBy: NoticeSort.recent,
+          lang: Language.getCurrentLanguage(),
+        ),
+      );
+
+  @override
+  Future<void> setBookmark(int id, bool bookmarked) =>
+      _api.setBookmark(id, bookmarked);
+
+  @override
   Future<NoticeEntity> addReaction(int id, String emoji) {
     return _api.addReaction(id, emoji);
   }
@@ -112,6 +127,7 @@ class RestNoticeRepository implements NoticeRepository {
     List<String> tags = const [],
     NoticeType type = NoticeType.all,
     String? groupId,
+    String? authorId,
   }) {
     return _api.getNotices(
       GetNoticesQueryModel(
@@ -124,6 +140,7 @@ class RestNoticeRepository implements NoticeRepository {
         lang: Language.getCurrentLanguage(),
         category: NoticeCategory.fromType(type),
         groupId: groupId,
+        authorId: authorId,
       ),
     );
   }

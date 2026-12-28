@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_app_bar.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_button.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_row_button.dart';
@@ -16,6 +17,7 @@ import 'package:ziggle/app/modules/user/domain/repositories/notification_setting
 import 'package:ziggle/app/modules/user/presentation/bloc/auth_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/developer_option_bloc.dart';
 import 'package:ziggle/app/modules/user/presentation/bloc/user_bloc.dart';
+import 'package:ziggle/app/modules/user/presentation/v5/v5_setting_page.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/app/values/palette.dart';
 import 'package:ziggle/app/values/strings.dart';
@@ -40,6 +42,9 @@ class _SettingPageState extends State<SettingPage>
 
   @override
   Widget build(BuildContext context) {
+    if (UiMode.useV5) {
+      return const V5SettingPage();
+    }
     return Scaffold(
       appBar: ZiggleAppBar.compact(
         backLabel: context.t.user.myInfo,
@@ -83,7 +88,7 @@ class _SettingPageState extends State<SettingPage>
                           AnalyticsRepository.click(
                             const AnalyticsEvent.profileEditAccount(),
                           );
-                          _openAccountManagement();
+                          openAccountManagement();
                         },
                       ),
                       const SizedBox(height: 20),
@@ -260,7 +265,7 @@ class _Title extends StatelessWidget {
 ///
 /// The site never redirects to [Strings.idpRedirectScheme], so the call only
 /// ends when the user closes the sheet, which reports a [PlatformException].
-Future<void> _openAccountManagement() async {
+Future<void> openAccountManagement() async {
   try {
     await FlutterWebAuth2.authenticate(
       url: Strings.accountManagementUrl,

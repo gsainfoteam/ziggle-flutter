@@ -20,5 +20,6 @@ sealed class GetNoticesQueryModel with _$GetNoticesQueryModel {
     NoticeMy? my,
     NoticeCategory? category,
     @JsonKey(name: 'group-id') String? groupId,
+    @JsonKey(name: 'author-id') String? authorId,
   }) = _GetNoticesQueryModel;
 }

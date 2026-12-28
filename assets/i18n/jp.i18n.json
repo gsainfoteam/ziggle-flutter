@@ -1,4 +1,230 @@
 {
+  "v5": {
+    "compose": {
+      "bodyHint": "内容を入力してください。\n日程、場所、申込方法、問い合わせ先も記載してください。",
+      "englishPrompt": "英語版も投稿しますか？",
+      "englishHint": "英語版は任意です。\n作成せずに投稿できます。",
+      "startAi": "AI翻訳で始める",
+      "manual": "自分で書く",
+      "sharedPhotos(plural, param=count)": {
+        "one": "写真${count}枚",
+        "other": "写真${count}枚"
+      },
+      "removeEnglish": "英語版を削除",
+      "aiDraft": "AI翻訳の下書きです",
+      "aiCheck": "投稿前に内容を確認してください",
+      "cancelAi": "AI翻訳を取り消す",
+      "photos": "写真 ${count}",
+      "shared": "韓国語版と共有",
+      "requiredLabel": "必須",
+      "optional": "(任意)",
+      "destination": "フィードの「${category}」タブに掲載されます",
+      "due": "締切",
+      "tags": "タグ",
+      "englishVersion": "英語版",
+      "written": "作成済み",
+      "none": "なし",
+      "publish": "投稿する",
+      "publishPrompt": "この内容で投稿しますか？",
+      "language": "言語",
+      "feedCard": "カード",
+      "cardPreview": "カードのプレビュー",
+      "cardHint": "フィードではこのように表示されます",
+      "justNow": "たった今",
+      "close": "閉じる",
+      "timeRemaining": "編集可能時間 残り${time}",
+      "expired": "編集可能時間が過ぎました",
+      "addEnglish": "英語版を作成",
+      "additional": "追加のお知らせを作成",
+      "timeLabel": "編集可能時間",
+      "cannotEdit": "編集できません",
+      "expiredHint": "投稿から15分経過したため、編集できません。",
+      "ok": "確認",
+      "additionalHint": "追加のお知らせを入力してください",
+      "changeDue": "締切を変更",
+      "today": "今日",
+      "translateUnavailable": "現在、翻訳を利用できません。後ほどお試しください。"
+    },
+    "sendNowTitle": "今すぐ通知を送りますか？",
+    "sendNowDescription": "通知を送るとお知らせを編集できなくなります。",
+    "sendNow": "通知を送る",
+    "deleteTitle": "お知らせを削除しますか？",
+    "deleteDescription": "削除したお知らせは元に戻せません。",
+    "logoutTitle": "ログアウトしますか？",
+    "bookmark": "ブックマーク",
+    "reportNotice": "お知らせを通報",
+    "useV5": "新しいUIを使う",
+    "all": "すべて",
+    "academic": "学事・ハウス",
+    "recruit": "募集",
+    "event": "イベント",
+    "general": "一般",
+    "deadline": "締切間近",
+    "bookmarks": "ブックマーク",
+    "noBookmarks": "ブックマークはありません",
+    "bookmarkHint": "お知らせのブックマークボタンを押すと、ここに表示されます",
+    "noWrittenNotices": "まだ投稿したお知らせがありません",
+    "writtenNoticesHint": "作成タブから最初のお知らせを投稿してみてください",
+    "promo": {
+      "potgName": "팟쥐",
+      "potgTitle": "タクシーの相乗り相手を探せます",
+      "potgDesc": "時間と目的地が合うタクシーポットを見つけよう",
+      "bbosongName": "뽀송",
+      "bbosongTitle": "行く前にランドリーを確認",
+      "bbosongDesc": "空いている洗濯機と乾燥機を事前に見られます"
+    },
+    "search": "お知らせを検索",
+    "searchHint": "キーワードを入力してください",
+    "noResults": "「$query」の検索結果はありません",
+    "retry": "再試行",
+    "share": "共有",
+    "fire": "炎のリアクション",
+    "viewOriginal": "原文を見る",
+    "linkOpenFailed": "リンクを開けませんでした。",
+    "licensesEmpty": "表示するオープンソースライセンスがありません",
+    "licensesLoadFailed": "オープンソースライセンスを読み込めませんでした。",
+    "a11y": {
+      "reactionCrying": "泣くリアクション",
+      "reactionSurprised": "驚きリアクション",
+      "reactionThinking": "考え中リアクション",
+      "reactionSad": "困ったリアクション",
+      "formatH1": "見出し 1",
+      "formatH2": "見出し 2",
+      "formatBold": "太字",
+      "formatItalic": "斜体",
+      "formatLink": "リンクを挿入",
+      "formatBullet": "箇条書き",
+      "formatUnderline": "下線",
+      "hideKeyboard": "キーボードを閉じる",
+      "languageToggle": "言語を切り替え"
+    },
+    "clear": "クリア",
+    "empty": "お知らせはありません",
+    "saveFailed": "保存できませんでした。もう一度お試しください。",
+    "chatbot": "チャット",
+    "write": "作成",
+    "accountHint": "プロフィール編集・IDとパスワードの変更",
+    "myNotices": "投稿したお知らせ",
+    "settingHint": "通知・言語・情報",
+    "notificationOn": "通知はオンです",
+    "notificationOff": "通知はオフです",
+    "newUiHint": "フィード、タブバー、ブックマークに新しいデザインを適用します",
+    "termsOfService": "利用規約",
+    "team": "学生会情報局 インフォチーム",
+    "prompt": {
+      "badge": "NEW",
+      "title": "新しいUIを試してみませんか？",
+      "description": "フィード、タブバー、ブックマーク画面が新しくなります。\n自分の情報からいつでも以前の画面に戻せます。",
+      "highlightWrite": "新しくなったフィードとタブバー",
+      "highlightBookmark": "ブックマークタブで保存したお知らせをまとめて表示",
+      "tryNow": "新しいUIを試す",
+      "later": "あとにする",
+      "previewAuthor": "インフォチーム",
+      "previewTitle": "2026年春学期 新規メンバー募集のご案内",
+      "previewBody": "GISTのキャンパスライフをより良くする新しいメンバーを募集しています。"
+    },
+    "survey": {
+      "oldUi": "以前のUI",
+      "newUi": "新しいUI",
+      "same": "同じくらい",
+      "unsure": "よくわからない",
+      "oldDislikePrompt": "新しいUIで物足りなかった点は？",
+      "next": "次へ",
+      "submit": "送信",
+      "close": "閉じる",
+      "commentLabel": "ほかに伝えたいことはありますか？（任意）",
+      "doneTitle": "ご回答を受け取りました",
+      "banner": {
+        "homeTitle": "新しいUIは以前より使いやすくなりましたか？",
+        "homeDesc": "3つの画面を比べる短い質問です。",
+        "writeTitle": "今使った作成画面はいかがでしたか？",
+        "writeDesc": "作成画面3つを比べる短い質問です。"
+      },
+      "profile": {
+        "homeTitle": "新しいUIのフィードバックを送る",
+        "homeSubtitle": "3つの画面を比べる短い質問です",
+        "writeTitle": "お知らせ作成のフィードバックを送る",
+        "writeSubtitle": "作成画面の使い心地を教えてください"
+      },
+      "home": {
+        "feedTitle": "お知らせを一覧で見るのに\nどちらが使いやすかったですか？",
+        "feedDesc": "画面をタップするとすぐ次へ進みます。",
+        "feedReasons": {
+          "photoSmall": "写真が小さいです",
+          "lessBody": "本文の表示が少ないです",
+          "textSmall": "文字が小さいです",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "categoryTitle": "見たい種類のお知らせを探すのに\nどちらが使いやすかったですか？",
+        "categoryDesc": "カテゴリータブがホーム上部に移動しました。",
+        "categoryReasons": {
+          "tabHidden": "タブが目立ちません",
+          "categoryMissing": "見たい種類がありません",
+          "swipeHard": "横に動かしにくいです",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "detailFooterTitle": "リアクション・共有ボタンは\nどちらが使いやすかったですか？",
+        "detailFooterDesc": "お知らせの一番下に表示される部分です。",
+        "detailFooterReasons": {
+          "hardToFind": "ボタンを見つけにくいです",
+          "tooBig": "スペースを取りすぎています",
+          "reactionHard": "リアクションを選びにくいです",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "overallTitle": "これからもどのUIを\n使い続けたいですか？",
+        "keepNew": "新しいUIを使い続けたい",
+        "newIfImproved": "少し改善されれば新しいUIを使いたい",
+        "backToOld": "以前のUIに戻したい",
+        "commentPlaceholder": "不便だった場面をひとことで教えてください。",
+        "doneDesc": "いただいたご意見は新しいUIの改善に活かします。\n気づいた点は「自分の情報 > 新しいUIのフィードバック」からいつでも送れます。"
+      },
+      "write": {
+        "composeTitle": "タイトル・本文・写真を入れるのに\nどちらが使いやすかったですか？",
+        "composeDesc": "画面をタップするとすぐ次へ進みます。",
+        "composeReasons": {
+          "inputSmall": "入力欄が狭いです",
+          "photoHard": "写真を入れにくいです",
+          "formatHard": "書式を使いにくいです",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "optionsTitle": "カテゴリー・締切・タグの設定は\nどちらが使いやすかったですか？",
+        "optionsDesc": "投稿前に選ぶ画面です。",
+        "optionsReasons": {
+          "deadlineHard": "締切を選びにくいです",
+          "tagHard": "タグを入れにくいです",
+          "cluttered": "一目で分かりにくいです",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "confirmTitle": "投稿直前の確認ステップは\nどちらがよかったですか？",
+        "confirmDesc": "注意事項と投稿内容を1つの画面にまとめました。",
+        "confirmReasons": {
+          "tooMuch": "一度に見る情報が多いです",
+          "checkHard": "チェックするのが面倒です",
+          "summaryShort": "要約が物足りません",
+          "unfamiliar": "まだ慣れていません"
+        },
+        "overallTitle": "次のお知らせも\n新しいUIで書きたいですか？",
+        "keepNew": "はい、新しいUIで書きたい",
+        "newIfImproved": "少し改善されれば新しいUIを使いたい",
+        "backToOld": "以前のUIで書きたい",
+        "commentPlaceholder": "作成中につまずいた点を教えてください。",
+        "doneDesc": "いただいたご意見は作成画面の改善に活かします。\n気づいた点は「自分の情報 > お知らせ作成のフィードバック」からいつでも送れます。"
+      },
+      "revert": {
+        "badge": "新しいUIをオフにしました",
+        "title": "元の画面に戻した理由は何ですか？",
+        "desc": "当てはまるものをすべて選んでください。回答せずに閉じても構いません。",
+        "reasons": {
+          "hardToRead": "お知らせが見づらいです",
+          "menuMissing": "探しているメニューが見つかりません",
+          "slow": "動作が遅い・カクつきます",
+          "bug": "不具合があります",
+          "familiar": "以前の画面に慣れています",
+          "justComparing": "少し比べているだけです"
+        }
+      }
+    }
+  },
   "navigation": {
     "home": "ホーム",
     "category": "カテゴリー",
@@ -158,6 +384,12 @@
       "etc": "一般"
     },
     "write": {
+      "result": {
+        "englishMissing": "韓国語のお知らせは掲載されました。英語版は編集からもう一度追加してください。",
+        "postedKept": "変更を掲載しました。すでに掲載済みの英語版や追加のお知らせは変更できないため、そのままにしました。",
+        "refreshFailed": "変更は掲載されました。お知らせを開き直すと確認できます。",
+        "additionalKoreanPosted": "韓国語の追加お知らせはすでに掲載されています。掲載された内容に合わせて編集から英語版を追加してください。"
+      },
       "title": "お知らせ作成",
       "pop": {
         "title": "終了",
@@ -269,7 +501,13 @@
       "views": "閲覧数",
       "crawledUrl": "元のリンク",
       "documents": "添付ファイル",
-      "summary": "AI要約"
+      "summary": "AI要約",
+      "loadError": {
+        "notFound": "削除されたか、見つからないお知らせです。",
+        "forbidden": "このお知らせを閲覧する権限がありません。",
+        "failed": "お知らせを読み込めませんでした。",
+        "goBack": "戻る"
+      }
     },
     "search": {
       "hint": "お知らせを検索",
