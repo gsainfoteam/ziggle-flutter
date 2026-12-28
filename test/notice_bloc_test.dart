@@ -14,6 +14,7 @@ NoticeEntity _notice(String content) =>
 class _Repository extends Fake implements NoticeRepository {
   final single = <Completer<NoticeEntity>>[];
   final full = <Completer<NoticeEntity>>[];
+  final send = <Completer<NoticeEntity>>[];
 
   @override
   Future<NoticeEntity> getNotice(
@@ -24,6 +25,13 @@ class _Repository extends Fake implements NoticeRepository {
   }) {
     final response = Completer<NoticeEntity>();
     (getAllLanguages ? full : single).add(response);
+    return response.future;
+  }
+
+  @override
+  Future<NoticeEntity> sendNotification(int id) {
+    final response = Completer<NoticeEntity>();
+    send.add(response);
     return response.future;
   }
 
@@ -140,4 +148,68 @@ void main() {
     await pumpEventQueue();
     expect(bloc.state.isDeleted, isTrue);
   });
+
+  test(
+    'a sendNotification response preserves loaded full languages and FullNotice state (N4)',
+    () async {
+      bloc
+        ..add(const NoticeEvent.sendNotification())
+        ..add(const NoticeEvent.getFull());
+      await pumpEventQueue();
+
+      repo.full.single.complete(_notice('full'));
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+      expect(content(), 'full');
+
+      final publishedAt = DateTime(2020);
+      repo.send.single.complete(
+        _notice('single-send').copyWith(publishedAt: publishedAt),
+      );
+      await pumpEventQueue();
+
+      expect(bloc.state.isFull, isTrue);
+      expect(content(), 'full');
+      expect(bloc.state.entity?.publishedAt, publishedAt);
+    },
+  );
+
+  test(
+    'a failed sendNotification preserves FullNotice.loaded and FullNotice.failed (N4)',
+    () async {
+      bloc
+        ..add(const NoticeEvent.sendNotification())
+        ..add(const NoticeEvent.getFull());
+      await pumpEventQueue();
+
+      repo.full.single.complete(_notice('full'));
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+
+      repo.send.single.completeError(StateError('send failed'));
+      await pumpEventQueue();
+      expect(bloc.state.isFull, isTrue);
+      expect(content(), 'full');
+
+      // Also preserves FullNotice.failed when getFull failed before sendNotification finishes.
+      final bloc2 = NoticeBloc(
+        repo,
+        MockAnalyticsRepository(),
+        initial: _notice('feed'),
+      );
+      addTearDown(bloc2.close);
+      bloc2
+        ..add(const NoticeEvent.sendNotification())
+        ..add(const NoticeEvent.getFull());
+      await pumpEventQueue();
+
+      repo.full.last.completeError(StateError('full failed'));
+      await pumpEventQueue();
+      expect(bloc2.state.isFullFailed, isTrue);
+
+      repo.send.last.completeError(StateError('send failed'));
+      await pumpEventQueue();
+      expect(bloc2.state.isFullFailed, isTrue);
+    },
+  );
 }

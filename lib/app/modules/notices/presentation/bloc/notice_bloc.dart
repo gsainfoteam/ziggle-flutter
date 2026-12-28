@@ -83,26 +83,39 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
     on<_SendNotification>((event, emit) async {
       final current = state.entity;
       if (current == null) return;
+      final previousFull = state._full ?? FullNotice.notLoaded;
       try {
         emit(_Loading(current.copyWith(publishedAt: DateTime.now())));
         _analyticsRepository.logEvent(
           EventType.action,
           AnalyticsEvent.noticeSendNotification(current.id),
         );
-        final entity = _applyOverrides(
+        final sent = _applyOverrides(
           await _repository.sendNotification(current.id),
         );
-        V5FeedCubit.notifyUpdated(entity);
-        emit(_Loaded(entity));
+        if (state.isDeleted) return;
+        final latest = state.entity ?? current;
+        final full = state._full ?? previousFull;
+        final merged = full == FullNotice.loaded
+            ? _applyOverrides(latest.copyWith(publishedAt: sent.publishedAt))
+            : sent;
+        V5FeedCubit.notifyUpdated(merged);
+        emit(_Loaded(merged, full: full));
       } catch (e) {
+        if (state.isDeleted) return;
+        final latest = state.entity ?? current;
+        final full = state._full ?? previousFull;
+        final restored = full == FullNotice.loaded
+            ? _applyOverrides(latest.copyWith(publishedAt: current.publishedAt))
+            : current;
         emit(
           NoticeState.error(
             e.toString(),
             statusCode: e.statusCode,
-            entity: current,
+            entity: restored,
           ),
         );
-        emit(_Loaded(current));
+        emit(_Loaded(restored, full: full));
       }
     });
     on<_Delete>((event, emit) async {
