@@ -673,7 +673,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                           .read<CopyLinkCubit>()
                           .copyLink(widget.notice);
                       if (!result || !context.mounted) return;
-                      context.showToast(context.t.notice.detail.copied);
+                      context.showToast(
+                        context.t.notice.detail.copied,
+                        type: ToastType.success,
+                      );
                     },
                     icon: Assets.icons.link.svg(),
                     text: context.t.notice.detail.copy,
@@ -694,7 +697,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                         onConfirm: (context) => Navigator.pop(context, true),
                       );
                       if (result != true || !context.mounted) return;
-                      context.showToast(context.t.notice.detail.reported);
+                      context.showToast(
+                        context.t.notice.detail.reported,
+                        type: ToastType.success,
+                      );
                       context.router.maybePop();
                     },
                     icon: Assets.icons.flag.svg(),
@@ -722,7 +728,10 @@ class _NoticeRendererState extends State<NoticeRenderer> {
                         onConfirm: (context) => Navigator.pop(context, true),
                       );
                       if (result != true || !context.mounted) return;
-                      context.showToast(context.t.notice.detail.blocked);
+                      context.showToast(
+                        context.t.notice.detail.blocked,
+                        type: ToastType.success,
+                      );
                       context.router.maybePop();
                     },
                     text: context.t.notice.detail.block,
