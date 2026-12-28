@@ -507,6 +507,29 @@ class _AcademicHouseCursor {
       if (!_academic.hasMore && !_house.hasMore) break;
     }
 
+    // If the refill budget was reached while one stream still had buffered
+    // items, emit them instead of returning an empty or stunted page.
+    while (result.length < pageSize) {
+      _dropEmitted(_academic);
+      _dropEmitted(_house);
+      final a = _academic.buffer.isNotEmpty ? _academic.buffer.first : null;
+      final b = _house.buffer.isNotEmpty ? _house.buffer.first : null;
+      if (a == null && b == null) break;
+      final NoticeEntity picked;
+      if (a != null && b != null) {
+        picked = _compareNewestFirst(a, b) <= 0
+            ? _academic.buffer.removeFirst()
+            : _house.buffer.removeFirst();
+      } else if (a != null) {
+        picked = _academic.buffer.removeFirst();
+      } else {
+        picked = _house.buffer.removeFirst();
+      }
+      if (_emittedIds.add(picked.id)) {
+        result.add(picked);
+      }
+    }
+
     _dropEmitted(_academic);
     _dropEmitted(_house);
     final hasMore = _academic.hasMore || _house.hasMore;
@@ -602,23 +625,12 @@ class _FeedStream {
     if (exhausted) return;
     final page = await _fetch(offset, limit);
     _fetchedIds.addAll(page.list.map((n) => n.id));
-    if (expectedAuthorId != null) {
-      final matching = page.list
-          .where((n) => n.author.uuid == expectedAuthorId)
-          .toList();
-      if (matching.length != page.list.length) {
-        // Backend ignored `author-id` (e.g. prod v4.3.5); keep only genuine
-        // matches from this page and stop paginating the unfiltered stream.
-        total = matching.length;
-        offset += page.list.length;
-        buffer.addAll(matching);
-        exhausted = true;
-        return;
-      }
-    }
+    final items = expectedAuthorId == null
+        ? page.list
+        : page.list.where((n) => n.author.uuid == expectedAuthorId);
     total = page.total;
     offset += page.list.length;
-    buffer.addAll(page.list);
+    buffer.addAll(items);
     if (page.list.isEmpty || page.list.length < limit || offset >= page.total) {
       exhausted = true;
     }
