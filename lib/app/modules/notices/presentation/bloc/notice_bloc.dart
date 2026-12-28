@@ -60,8 +60,14 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       add(NoticeEvent.syncReactions(change.reactions));
     });
     on<_Load>((event, emit) async {
+      final hasPreview =
+          event.entity.titles.isNotEmpty || event.entity.contents.isNotEmpty;
       try {
-        emit(_Loaded(_applyOverrides(event.entity)));
+        if (hasPreview && state is! _Error) {
+          emit(_Loaded(_applyOverrides(event.entity)));
+        } else {
+          emit(const _Initial());
+        }
         final loaded = await _repository.getNotice(
           event.entity.id,
           isViewed: true,
@@ -69,7 +75,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         _emitSingle(emit, loaded);
       } catch (e) {
         // A full load started meanwhile and reports its own result.
-        if (state case _Loaded(full: FullNotice.notLoaded)) {
+        if (state case _Initial() || _Loaded(full: FullNotice.notLoaded)) {
           emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
         }
       }

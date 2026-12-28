@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
+import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_button.dart';
 import 'package:ziggle/app/modules/core/data/repositories/mock_analytics_repository.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -79,6 +81,7 @@ class _Notices extends Fake
   final calls = <String>[];
   bool failBookmark = false;
   bool failReaction = false;
+  Object? loadError;
   Completer<NoticeEntity>? pendingTranslate;
 
   @override
@@ -121,7 +124,10 @@ class _Notices extends Fake
         addedContents: {lang: '<b>English</b>'},
       );
     }
-    if (!getAllLanguages) return notice;
+    if (!getAllLanguages) {
+      if (loadError != null) throw loadError!;
+      return notice;
+    }
     calls.add('translate');
     return (notice as NoticeModel).copyWith(
       addedTitles: {...notice.titles, Language.en: 'English title'},
@@ -855,4 +861,172 @@ void main() {
       expect(find.textContaining('Block'), findsOneWidget);
     },
   );
+
+  group('SingleNoticeShellLayout initial load failure (R10)', () {
+    DioException httpError(int statusCode) => DioException(
+      requestOptions: RequestOptions(path: '/notice/42'),
+      response: Response<void>(
+        requestOptions: RequestOptions(path: '/notice/42'),
+        statusCode: statusCode,
+      ),
+    );
+
+    RootStackRouter shellRouter({bool deepLinkOnly = false}) {
+      final detail = AppRouter().routes
+          .singleWhere((r) => r.name == SingleNoticeShellRoute.name)
+          .children!
+          .singleWhere((r) => r.name == DetailRoute.name);
+      return RootStackRouter.build(
+        routes: [
+          if (!deepLinkOnly)
+            AutoRoute(
+              initial: true,
+              page: PageInfo('Home', builder: (_) => const Text('Home')),
+            ),
+          AutoRoute(
+            initial: deepLinkOnly,
+            path: '/notice/:id',
+            page: SingleNoticeShellRoute.page,
+            children: [
+              AutoRoute(
+                path: '',
+                page: detail.page.copyWith(
+                  builder: (data) => RouteEntrance(
+                    animation: const AlwaysStoppedAnimation(0.0),
+                    child: detail.page.builder(data),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          AutoRoute(
+            path: '/feed',
+            page: PageInfo(FeedRoute.name, builder: (_) => const Text('Feed')),
+          ),
+        ],
+      );
+    }
+
+    Future<RootStackRouter> openShell(
+      WidgetTester tester, {
+      required bool useV5,
+      NoticeEntity? preview,
+      bool deepLinkOnly = false,
+    }) async {
+      settings.useV5 = useV5;
+      repo.notice = notice;
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final router = shellRouter(deepLinkOnly: deepLinkOnly);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<UserBloc>(create: (_) => _User('reader')),
+              BlocProvider(create: (_) => ShareCubit(repo)),
+              BlocProvider(create: (_) => CopyLinkCubit(repo)),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router.config(
+                deepLinkBuilder: deepLinkOnly
+                    ? (_) => DeepLink([SingleNoticeShellRoute(id: 42)])
+                    : null,
+                navigatorObservers: () => [AutoRouteObserver()],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!deepLinkOnly) {
+        unawaited(
+          router.push(
+            preview != null
+                ? SingleNoticeShellRoute(notice: preview)
+                : SingleNoticeShellRoute(id: 42),
+          ),
+        );
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      return router;
+    }
+
+    for (final useV5 in [true, false]) {
+      final buttonType = useV5 ? V5Button : ZiggleButton;
+
+      testWidgets(
+        '404 deleted notice deep link shows not-found message and back button without infinite loader (v5=$useV5)',
+        (tester) async {
+          repo.loadError = httpError(404);
+          await openShell(tester, useV5: useV5);
+
+          expect(find.byType(V5LoadingIndicator), findsNothing);
+          expect(find.text('삭제되었거나 찾을 수 없는 공지예요.'), findsOneWidget);
+          expect(find.text('다시 시도'), findsNothing);
+          expect(
+            find.widgetWithText(buttonType, '돌아가기'),
+            findsOneWidget,
+          );
+
+          await tester.tap(find.widgetWithText(buttonType, '돌아가기'));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(find.text('Home'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'transient initial load failure shows error, retry, and back; retrying loads detail (v5=$useV5)',
+        (tester) async {
+          repo.loadError = httpError(500);
+          await openShell(tester, useV5: useV5, preview: notice);
+
+          expect(find.byType(V5LoadingIndicator), findsNothing);
+          expect(find.text('공지를 불러오지 못했어요.'), findsOneWidget);
+          expect(find.text('다시 시도'), findsOneWidget);
+          expect(find.text('돌아가기'), findsOneWidget);
+
+          repo.loadError = null;
+          await tester.tap(find.widgetWithText(buttonType, '다시 시도'));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(
+            find.byType(useV5 ? V5DetailPage : DetailPage),
+            findsOneWidget,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      '403 forbidden notice shows permission message and cold deep link back goes to FeedRoute',
+      (tester) async {
+        repo.loadError = httpError(403);
+        await openShell(tester, useV5: true, deepLinkOnly: true);
+
+        expect(find.byType(V5LoadingIndicator), findsNothing);
+        expect(find.text('이 공지를 볼 수 있는 권한이 없어요.'), findsOneWidget);
+        expect(find.text('다시 시도'), findsNothing);
+
+        await tester.tap(find.text('돌아가기'));
+        await tester.pumpAndSettle();
+        expect(find.text('Feed'), findsOneWidget);
+      },
+    );
+
+    test('all four locales define notice.detail.loadError strings', () async {
+      for (final locale in AppLocale.values) {
+        final copy = (await locale.build()).notice.detail.loadError;
+        expect(copy.notFound, isNotEmpty);
+        expect(copy.forbidden, isNotEmpty);
+        expect(copy.failed, isNotEmpty);
+        expect(copy.goBack, isNotEmpty);
+      }
+    });
+  });
 }

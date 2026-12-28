@@ -499,7 +499,13 @@
       "views": "조회수",
       "crawledUrl": "원본 링크",
       "documents": "첨부파일",
-      "summary": "AI 요약"
+      "summary": "AI 요약",
+      "loadError": {
+        "notFound": "삭제되었거나 찾을 수 없는 공지예요.",
+        "forbidden": "이 공지를 볼 수 있는 권한이 없어요.",
+        "failed": "공지를 불러오지 못했어요.",
+        "goBack": "돌아가기"
+      }
     },
     "search": {
       "hint": "공지 검색",

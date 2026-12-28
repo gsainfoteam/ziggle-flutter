@@ -499,7 +499,13 @@
       "views": "閲覧数",
       "crawledUrl": "元のリンク",
       "documents": "添付ファイル",
-      "summary": "AI要約"
+      "summary": "AI要約",
+      "loadError": {
+        "notFound": "削除されたか、見つからないお知らせです。",
+        "forbidden": "このお知らせを閲覧する権限がありません。",
+        "failed": "お知らせを読み込めませんでした。",
+        "goBack": "戻る"
+      }
     },
     "search": {
       "hint": "お知らせを検索",

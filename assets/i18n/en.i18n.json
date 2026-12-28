@@ -499,7 +499,13 @@
       "views": "View Count",
       "crawledUrl": "Original Link",
       "documents": "Attachment",
-      "summary": "AI Summary"
+      "summary": "AI Summary",
+      "loadError": {
+        "notFound": "This notice could not be found or has been deleted.",
+        "forbidden": "You do not have permission to view this notice.",
+        "failed": "Failed to load the notice.",
+        "goBack": "Go Back"
+      }
     },
     "search": {
       "hint": "Search Notice",
