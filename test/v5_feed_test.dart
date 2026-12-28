@@ -24,6 +24,7 @@ import 'package:ziggle/app/modules/notices/domain/enums/notice_category.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_bookmarks_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_deadline_chip.dart';
@@ -1474,6 +1475,69 @@ void main() {
     expect(find.text('D-Day'), findsNothing);
     expect(find.text(t.notice.dDay.overdue), findsOneWidget);
   });
+
+  test(
+    'classic NoticeBloc reaction save broadcasts confirmed reactions to V5FeedCubit',
+    () async {
+      repo.notice = repo.notice.copyWith(isBookmarked: true);
+      await cubit.load(V5List.feed);
+      await cubit.load(V5List.bookmarks);
+      final initial = cubit.state.feed.notices.single;
+      expect(initial.reacted(NoticeReaction.like), isFalse);
+
+      final detailRepo = _DetailReactionRepo(initial);
+      final noticeBloc = NoticeBloc(
+        detailRepo,
+        MockAnalyticsRepository(),
+        initial: initial,
+      );
+      addTearDown(noticeBloc.close);
+
+      noticeBloc.add(const NoticeEvent.addReaction(NoticeReaction.like));
+      await pumpEventQueue();
+      expect(
+        cubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+      expect(
+        cubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
+        isTrue,
+      );
+
+      noticeBloc.add(const NoticeEvent.removeReaction(NoticeReaction.like));
+      await pumpEventQueue();
+      expect(
+        cubit.state.feed.notices.single.reacted(NoticeReaction.like),
+        isFalse,
+      );
+      expect(
+        cubit.state.bookmarks.notices.single.reacted(NoticeReaction.like),
+        isFalse,
+      );
+    },
+  );
+}
+
+class _DetailReactionRepo extends Fake implements NoticeRepository {
+  _DetailReactionRepo(this._current);
+
+  NoticeEntity _current;
+
+  @override
+  Future<NoticeEntity> addReaction(int id, String emoji) async =>
+      _current = _current.addReaction(NoticeReaction.like);
+
+  @override
+  Future<NoticeEntity> removeReaction(int id, String emoji) async =>
+      _current = _current.removeReaction(NoticeReaction.like);
+
+  @override
+  Future<NoticeEntity> getNotice(
+    int id, {
+    bool isViewed = false,
+    bool getAllLanguages = false,
+    Language? lang,
+  }) async => _current;
 }
 
 class _DeferredLikeRepo extends Fake implements NoticeRepository {

@@ -8,6 +8,7 @@ import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
 
 part 'notice_bloc.freezed.dart';
 
@@ -63,24 +64,27 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
       }
     });
     on<_AddReaction>((event, emit) async {
-      if (state.entity == null) return;
+      final current = state.entity;
+      if (current == null) return;
       try {
-        emit(_Loaded(state.entity!.addReaction(event.reaction)));
-        await _repository.addReaction(state.entity!.id, event.reaction.emoji);
-        emit(_Loaded(await _repository.getNotice(state.entity!.id)));
+        emit(_Loaded(current.addReaction(event.reaction)));
+        await _repository.addReaction(current.id, event.reaction.emoji);
+        final updated = await _repository.getNotice(current.id);
+        V5FeedCubit.notifyReactions(updated.id, updated.reactions, source: this);
+        emit(_Loaded(updated));
       } catch (e) {
         emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
     });
     on<_RemoveReaction>((event, emit) async {
-      if (state.entity == null) return;
+      final current = state.entity;
+      if (current == null) return;
       try {
-        emit(_Loaded(state.entity!.removeReaction(event.reaction)));
-        await _repository.removeReaction(
-          state.entity!.id,
-          event.reaction.emoji,
-        );
-        emit(_Loaded(await _repository.getNotice(state.entity!.id)));
+        emit(_Loaded(current.removeReaction(event.reaction)));
+        await _repository.removeReaction(current.id, event.reaction.emoji);
+        final updated = await _repository.getNotice(current.id);
+        V5FeedCubit.notifyReactions(updated.id, updated.reactions, source: this);
+        emit(_Loaded(updated));
       } catch (e) {
         emit(NoticeState.error(e.toString(), statusCode: e.statusCode));
       }
