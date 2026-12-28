@@ -15,6 +15,7 @@ import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/auth/domain/repositories/auth_repository.dart';
 import 'package:ziggle/app/modules/auth/presentation/pages/withdraw_page.dart';
 import 'package:ziggle/app/modules/auth/presentation/v5/v5_withdraw_page.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/ui_mode.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_dialog.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
@@ -126,8 +127,10 @@ class _SettingRepository extends Fake implements HiveSettingRepository {
   bool useV5 = true;
   @override
   bool v5PromptShown = true;
+  Future<void>? pendingSetUseV5;
   @override
   Future<void> setUseV5(bool enabled) async {
+    await pendingSetUseV5;
     useV5 = enabled;
     if (enabled) v5PromptShown = true;
   }
@@ -882,6 +885,44 @@ void main() {
       final toastBottom = tester.getBottomLeft(find.byType(V5Toast)).dy;
       // Plain bottom without tab bar would be 852 - (34 + 12) = 806; with tab bar it sits ~64px higher.
       expect(toastBottom, lessThan(756));
+    },
+  );
+
+  testWidgets(
+    'UiMode.change still switches routes even if the caller widget unmounts during save',
+    (tester) async {
+      final gate = Completer<void>();
+      settings.pendingSetUseV5 = gate.future;
+      final showCard = ValueNotifier<bool>(true);
+      addTearDown(showCard.dispose);
+
+      await pump(
+        tester,
+        Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: showCard,
+            builder: (context, visible, _) => visible
+                ? TextButton(
+                    onPressed: () => UiMode.change(context, false),
+                    child: const Text('SWITCH_UI'),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('SWITCH_UI'));
+      await tester.pump();
+      // Unmount the caller widget while setUseV5 is still awaiting.
+      showCard.value = false;
+      await tester.pump();
+      expect(find.text('SWITCH_UI'), findsNothing);
+
+      // Save completes -> root router captured pre-await still transitions to FeedRoute.
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(settings.useV5, isFalse);
+      expect(find.text(FeedRoute.name), findsOneWidget);
     },
   );
 }
