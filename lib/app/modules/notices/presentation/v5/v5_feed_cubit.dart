@@ -179,7 +179,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
           cursor.updateBuffered(entry.key, (_) => entry.value);
         }
         for (final id in request.deletedIds) {
-          cursor.removeBuffered(id);
+          cursor.removeDeleted(id);
         }
         for (final entry in request.bookmarks.entries) {
           cursor.updateBuffered(
@@ -336,7 +336,7 @@ class V5FeedCubit extends Cubit<V5FeedState> {
 
   void _applyDeleted(int id) {
     if (isClosed) return;
-    _academicCursor?.removeBuffered(id);
+    _academicCursor?.removeDeleted(id);
     for (final tab in V5List.values) {
       _requests[tab]?.deletedIds.add(id);
       _update(tab, id, (_) => null);
@@ -440,10 +440,10 @@ class _AcademicHouseCursor {
     _house.updateBuffered(id, change);
   }
 
-  void removeBuffered(int id) {
+  void removeDeleted(int id) {
     _emittedIds.add(id);
-    _academic.removeBuffered(id);
-    _house.removeBuffered(id);
+    _academic.removeDeleted(id);
+    _house.removeDeleted(id);
   }
 
   Future<({List<NoticeEntity> items, bool hasMore, int estimatedTotal})>
@@ -534,7 +534,9 @@ class _FeedStream {
     this.total,
     this.exhausted = false,
     Queue<NoticeEntity>? buffer,
-  }) : buffer = buffer ?? Queue<NoticeEntity>();
+    Set<int>? fetchedIds,
+  }) : buffer = buffer ?? Queue<NoticeEntity>(),
+       _fetchedIds = fetchedIds ?? <int>{};
 
   final _StreamFetcher _fetch;
   final String? expectedAuthorId;
@@ -542,6 +544,7 @@ class _FeedStream {
   int? total;
   bool exhausted;
   final Queue<NoticeEntity> buffer;
+  final Set<int> _fetchedIds;
 
   bool get hasMore => buffer.isNotEmpty || !exhausted;
 
@@ -559,6 +562,7 @@ class _FeedStream {
     total: total,
     exhausted: exhausted,
     buffer: Queue<NoticeEntity>.of(buffer),
+    fetchedIds: Set<int>.of(_fetchedIds),
   );
 
   void updateBuffered(int id, NoticeEntity Function(NoticeEntity) change) {
@@ -579,14 +583,17 @@ class _FeedStream {
       ..addAll(updated);
   }
 
-  void removeBuffered(int id) {
-    if (buffer.isEmpty) return;
+  void removeDeleted(int id) {
+    if (!_fetchedIds.remove(id)) return;
+    // The server's later items moved up by one.
+    offset--;
     buffer.removeWhere((item) => item.id == id);
   }
 
   Future<void> fetchNext(int limit) async {
     if (exhausted) return;
     final page = await _fetch(offset, limit);
+    _fetchedIds.addAll(page.list.map((n) => n.id));
     if (expectedAuthorId != null) {
       final matching = page.list
           .where((n) => n.author.uuid == expectedAuthorId)

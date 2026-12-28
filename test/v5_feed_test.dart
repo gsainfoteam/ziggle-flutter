@@ -864,6 +864,41 @@ void main() {
     );
 
     test(
+      'deleting a loaded academic notice does not skip one on the next page',
+      () async {
+        final academic = [
+          for (var i = 0; i < 15; i++)
+            noticeItem(
+              id: 900 + i,
+              createdAt: DateTime(2026, 12, 25, 12).subtract(
+                Duration(minutes: i),
+              ),
+              authorUuid: otherUuid,
+              category: NoticeCategory.academic,
+            ),
+        ];
+        final merged = V5FeedCubit(
+          _AcademicMergeRepo(academic: academic, house: []),
+          houseUnionAuthorId: houseUuid,
+        );
+        addTearDown(merged.close);
+        await merged.select(NoticeType.academic);
+        expect(merged.state.feed.notices, hasLength(10));
+
+        academic.removeAt(3);
+        V5FeedCubit.notifyDeleted(903);
+        await Future<void>.delayed(Duration.zero);
+        await merged.load(V5List.feed, more: true);
+
+        expect(merged.state.feed.notices.map((n) => n.id), [
+          for (var i = 0; i < 15; i++)
+            if (i != 3) 900 + i,
+        ]);
+        expect(merged.state.feed.total, 14);
+      },
+    );
+
+    test(
       'delete and update broadcasts remove or replace notices across feed, bookmarks, written, and buffered academic cursor',
       () async {
         final base = DateTime(2026, 12, 25, 12);
