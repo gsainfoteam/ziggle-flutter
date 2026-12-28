@@ -121,11 +121,15 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
     });
   }
 
-  Future<void> _openChatbot() async {
+  Future<void> _openChatbot([BuildContext? toastContext]) async {
     if (_chatbotOpen) return;
     final key = Strings.chatbotWidgetKey;
+    final currentToastContext =
+        toastContext != null && toastContext.mounted ? toastContext : context;
     if (key.isEmpty) {
-      context.showToast(context.t.navigation.chatbotUnavailable);
+      currentToastContext.showToast(
+        currentToastContext.t.navigation.chatbotUnavailable,
+      );
       return;
     }
     setState(() => _chatbotOpen = true);
@@ -156,7 +160,11 @@ class _ZiggleBottomNavigationPageState extends State<ZiggleBottomNavigationPage>
       );
       await _chatbot!.open(context);
     } catch (_) {
-      if (mounted) context.showToast(context.t.navigation.chatbotUnavailable);
+      final errContext =
+          toastContext != null && toastContext.mounted ? toastContext : context;
+      if (errContext.mounted) {
+        errContext.showToast(errContext.t.navigation.chatbotUnavailable);
+      }
     } finally {
       await Future<void>.delayed(_chatbotDismissDuration);
       if (mounted) setState(() => _chatbotOpen = false);
