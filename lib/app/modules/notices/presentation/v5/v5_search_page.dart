@@ -197,7 +197,7 @@ class _Results extends StatelessWidget {
       builder: (context, state) {
         final failed = state.mapOrNull(error: (_) => true) ?? false;
         Widget retryButton() => TextButton(
-          onPressed: () => NoticeListBloc.refresh(context),
+          onPressed: () => NoticeListBloc.retry(context),
           child: Text(context.t.v5.retry),
         );
         final Widget body;
