@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:amplitude_flutter/events/base_event.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:ziggle/app/di/locator.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/route_entrance.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/data/repositories/amplitude_analytics_repository.dart';
@@ -387,4 +389,57 @@ void main() {
       expect(p.bbosongDesc, isNotEmpty);
     }
   });
+
+  testWidgets(
+    'V5PromoBanner shows linkOpenFailed toast when url launch returns false or throws PlatformException',
+    (tester) async {
+      addTearDown(V5Toast.dismiss);
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: V5PromoBanner(
+                service: V5PromoService.potg,
+                noticeId: 1,
+                onLaunchUrl: (_) async => false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(V5PromoBanner));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(V5Toast, t.v5.linkOpenFailed),
+        findsOneWidget,
+      );
+      V5Toast.dismiss();
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: V5PromoBanner(
+                service: V5PromoService.bbosong,
+                noticeId: 2,
+                onLaunchUrl: (_) async =>
+                    throw PlatformException(code: 'ACTIVITY_NOT_FOUND'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(V5PromoBanner));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(V5Toast, t.v5.linkOpenFailed),
+        findsOneWidget,
+      );
+    },
+  );
 }

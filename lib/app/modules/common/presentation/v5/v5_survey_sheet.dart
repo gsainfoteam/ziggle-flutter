@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/domain/v5_survey_config.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
@@ -226,6 +227,8 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
   final _commentController = TextEditingController();
   final _scrollController = ScrollController();
   bool _done = false;
+  bool _saving = false;
+  bool _analyticsSent = false;
   bool _transitionLocked = false;
   Timer? _unlockTimer;
 
@@ -397,42 +400,55 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
 
   Future<void> _onSubmitOverall() async {
     final choice = _overallChoice;
-    if (choice == null || _done || _transitionLocked) return;
-    _transitionLocked = true;
-    V5Haptics.success();
+    if (choice == null || _done || _saving || _transitionLocked) return;
+    setState(() => _saving = true);
 
-    final comment = V5SurveyPolicy.normalizeComment(_commentController.text);
-    _logEvent(
-      EventType.action,
-      AnalyticsEvent.surveyAnswered(
-        survey: widget.survey.code,
-        entry: widget.entry.code,
-        question: V5SurveyQuestion.overall.code,
-        choice: choice.code,
-        comment: comment,
-        v5Days: widget.session.v5Days,
-        submissionId: widget.session.submissionId,
-      ),
-    );
-    _logEvent(
-      EventType.action,
-      AnalyticsEvent.surveyCompleted(
-        survey: widget.survey.code,
-        entry: widget.entry.code,
-        v5Days: widget.session.v5Days,
-        submissionId: widget.session.submissionId,
-      ),
-    );
-    widget.session.completed = true;
+    if (!_analyticsSent) {
+      final comment = V5SurveyPolicy.normalizeComment(_commentController.text);
+      _logEvent(
+        EventType.action,
+        AnalyticsEvent.surveyAnswered(
+          survey: widget.survey.code,
+          entry: widget.entry.code,
+          question: V5SurveyQuestion.overall.code,
+          choice: choice.code,
+          comment: comment,
+          v5Days: widget.session.v5Days,
+          submissionId: widget.session.submissionId,
+        ),
+      );
+      _logEvent(
+        EventType.action,
+        AnalyticsEvent.surveyCompleted(
+          survey: widget.survey.code,
+          entry: widget.entry.code,
+          v5Days: widget.session.v5Days,
+          submissionId: widget.session.submissionId,
+        ),
+      );
+      _analyticsSent = true;
+      widget.session.completed = true;
+    }
 
     final repo = sl.maybeGet<V5SurveyRepository>();
     if (repo != null) {
-      unawaited(repo.recordSurveyCompleted(widget.survey).catchError((_) {}));
+      try {
+        await repo.recordSurveyCompleted(widget.survey);
+      } catch (_) {
+        if (!mounted) return;
+        V5Haptics.error();
+        setState(() => _saving = false);
+        V5Toast.show(context, message: context.t.v5.saveFailed);
+        return;
+      }
     }
 
-    if (mounted) {
-      setState(() => _done = true);
-    }
+    if (!mounted) return;
+    V5Haptics.success();
+    setState(() {
+      _saving = false;
+      _done = true;
+    });
   }
 
   @override
@@ -673,7 +689,10 @@ class _V5FeedbackSurveySheetState extends State<V5FeedbackSurveySheet> {
         V5Button(
           label: s.submit,
           size: V5ButtonSize.large,
-          onPressed: _overallChoice != null ? _onSubmitOverall : null,
+          loading: _saving,
+          onPressed: _overallChoice != null && !_saving
+              ? _onSubmitOverall
+              : null,
         ),
       ],
     );
@@ -693,49 +712,61 @@ class _V5RevertSurveySheetState extends State<V5RevertSurveySheet> {
   final Set<String> _selectedReasons = <String>{};
   bool _done = false;
   bool _submitting = false;
+  bool _analyticsSent = false;
 
-  void _onSubmit(List<(String code, String label)> allReasons) {
+  Future<void> _onSubmit(List<(String code, String label)> allReasons) async {
     if (_selectedReasons.isEmpty || _submitting || _done) return;
-    _submitting = true;
-    V5Haptics.success();
+    setState(() => _submitting = true);
 
-    final orderedReasons = [
-      for (final (code, _) in allReasons)
-        if (_selectedReasons.contains(code)) code,
-    ];
-    _logEvent(
-      EventType.action,
-      AnalyticsEvent.surveyAnswered(
-        survey: V5SurveyType.revert.code,
-        entry: V5SurveyEntry.revert.code,
-        question: V5SurveyQuestion.reason.code,
-        choice: 'submitted',
-        reasons: orderedReasons,
-        v5Days: widget.session.v5Days,
-        submissionId: widget.session.submissionId,
-      ),
-    );
-    _logEvent(
-      EventType.action,
-      AnalyticsEvent.surveyCompleted(
-        survey: V5SurveyType.revert.code,
-        entry: V5SurveyEntry.revert.code,
-        v5Days: widget.session.v5Days,
-        submissionId: widget.session.submissionId,
-      ),
-    );
-    widget.session.completed = true;
+    if (!_analyticsSent) {
+      final orderedReasons = [
+        for (final (code, _) in allReasons)
+          if (_selectedReasons.contains(code)) code,
+      ];
+      _logEvent(
+        EventType.action,
+        AnalyticsEvent.surveyAnswered(
+          survey: V5SurveyType.revert.code,
+          entry: V5SurveyEntry.revert.code,
+          question: V5SurveyQuestion.reason.code,
+          choice: 'submitted',
+          reasons: orderedReasons,
+          v5Days: widget.session.v5Days,
+          submissionId: widget.session.submissionId,
+        ),
+      );
+      _logEvent(
+        EventType.action,
+        AnalyticsEvent.surveyCompleted(
+          survey: V5SurveyType.revert.code,
+          entry: V5SurveyEntry.revert.code,
+          v5Days: widget.session.v5Days,
+          submissionId: widget.session.submissionId,
+        ),
+      );
+      _analyticsSent = true;
+      widget.session.completed = true;
+    }
 
     final repo = sl.maybeGet<V5SurveyRepository>();
     if (repo != null) {
-      unawaited(
-        repo.recordSurveyCompleted(V5SurveyType.revert).catchError((_) {}),
-      );
+      try {
+        await repo.recordSurveyCompleted(V5SurveyType.revert);
+      } catch (_) {
+        if (!mounted) return;
+        V5Haptics.error();
+        setState(() => _submitting = false);
+        V5Toast.show(context, message: context.t.v5.saveFailed);
+        return;
+      }
     }
 
-    if (mounted) {
-      setState(() => _done = true);
-    }
+    if (!mounted) return;
+    V5Haptics.success();
+    setState(() {
+      _submitting = false;
+      _done = true;
+    });
   }
 
   @override
@@ -813,7 +844,8 @@ class _V5RevertSurveySheetState extends State<V5RevertSurveySheet> {
                 V5Button(
                   label: s.submit,
                   size: V5ButtonSize.large,
-                  onPressed: _selectedReasons.isNotEmpty
+                  loading: _submitting,
+                  onPressed: _selectedReasons.isNotEmpty && !_submitting
                       ? () => _onSubmit(reasons)
                       : null,
                 ),

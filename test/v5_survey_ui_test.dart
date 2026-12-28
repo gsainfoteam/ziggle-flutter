@@ -8,6 +8,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_banner.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_sheet.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_toast.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -741,8 +742,116 @@ void main() {
       expect(s.write.confirmTitle, isNotEmpty);
       expect(s.write.confirmReasons.tooMuch, isNotEmpty);
       expect(s.write.confirmReasons.checkHard, isNotEmpty);
-      expect(s.revert.badge, isNotEmpty);
-      expect(s.revert.reasons.justComparing, isNotEmpty);
-    }
+    expect(s.revert.badge, isNotEmpty);
+    expect(s.revert.reasons.justComparing, isNotEmpty);
+  }
   });
+
+  testWidgets(
+    'failed recordSurveyCompleted keeps answers, shows error toast, and retries save without duplicate analytics',
+    (tester) async {
+      addTearDown(V5Toast.dismiss);
+      final flakyRepo = _FlakySurveyRepo()..failCompleteOnce = true;
+      sl.unregister<V5SurveyRepository>();
+      sl.registerSingleton<V5SurveyRepository>(flakyRepo);
+
+      await pumpLauncher(
+        tester,
+        (ctx) => showV5FeedbackSurveySheet(
+          ctx,
+          survey: V5SurveyType.home,
+          entry: V5SurveyEntry.profile,
+          forceOldFirst: true,
+          submissionIdOverride: 'sub-retry-1',
+        ),
+      );
+
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('새 UI'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('새 UI를 계속 쓸래요'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '저장 실패 재시도 메모');
+      await tester.pumpAndSettle();
+
+      // First submit fails persistence -> stays on overall step, shows error toast.
+      await tester.tap(find.text('보내기'));
+      await tester.pumpAndSettle();
+      expect(find.text('답변을 잘 받았어요'), findsNothing);
+      expect(find.widgetWithText(V5Toast, t.v5.saveFailed), findsOneWidget);
+      expect(find.text('저장 실패 재시도 메모'), findsOneWidget);
+      expect(flakyRepo.completeAttempts, 1);
+
+      // Second submit succeeds -> confirms completion without duplicating analytics.
+      await tester.tap(find.text('보내기'));
+      await tester.pumpAndSettle();
+      expect(find.text('답변을 잘 받았어요'), findsOneWidget);
+      expect(flakyRepo.completeAttempts, 2);
+      // 3 comparison answers + 1 overall answer = 4 total (no duplicate on retry).
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_answered'),
+        hasLength(4),
+      );
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_completed'),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'revert survey save failure keeps selections, shows toast, and retries without duplicate analytics',
+    (tester) async {
+      addTearDown(V5Toast.dismiss);
+      final flakyRepo = _FlakySurveyRepo()..failCompleteOnce = true;
+      sl.unregister<V5SurveyRepository>();
+      sl.registerSingleton<V5SurveyRepository>(flakyRepo);
+
+      await pumpLauncher(
+        tester,
+        (ctx) => showV5RevertSurveySheet(ctx, submissionIdOverride: 'sub-rev-1'),
+      );
+
+      await tester.tap(find.text(t.v5.survey.revert.reasons.slow));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(t.v5.survey.submit));
+      await tester.pumpAndSettle();
+      expect(find.text(t.v5.survey.doneTitle), findsNothing);
+      expect(find.widgetWithText(V5Toast, t.v5.saveFailed), findsOneWidget);
+      expect(flakyRepo.completeAttempts, 1);
+
+      await tester.tap(find.text(t.v5.survey.submit));
+      await tester.pumpAndSettle();
+      expect(find.text(t.v5.survey.doneTitle), findsOneWidget);
+      expect(flakyRepo.completeAttempts, 2);
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_answered'),
+        hasLength(1),
+      );
+      expect(
+        analytics.logged.where((e) => e.$2.name == 'survey_completed'),
+        hasLength(1),
+      );
+    },
+  );
+}
+
+class _FlakySurveyRepo extends V5SurveyRepository {
+  _FlakySurveyRepo() : super.inMemory();
+
+  bool failCompleteOnce = false;
+  int completeAttempts = 0;
+
+  @override
+  Future<void> recordSurveyCompleted(V5SurveyType survey) async {
+    completeAttempts++;
+    if (failCompleteOnce) {
+      failCompleteOnce = false;
+      throw StateError('hive write failed');
+    }
+    return super.recordSurveyCompleted(survey);
+  }
 }
