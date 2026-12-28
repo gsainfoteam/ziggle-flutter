@@ -1,3 +1,4 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_sheet.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/event_type.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
+import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_list_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_type.dart';
 import 'package:ziggle/app/modules/notices/domain/repositories/notice_repository.dart';
@@ -46,6 +48,9 @@ class _Settings extends Fake implements HiveSettingRepository {
 }
 
 class _NoticeRepo extends Fake implements NoticeRepository {
+  _NoticeRepo([this.notices = const []]);
+  final List<NoticeEntity> notices;
+
   @override
   Future<NoticeListEntity> getNotices({
     int? offset,
@@ -55,7 +60,7 @@ class _NoticeRepo extends Fake implements NoticeRepository {
     NoticeType type = NoticeType.all,
     String? groupId,
     String? authorId,
-  }) async => NoticeListEntity(total: 0, list: const []);
+  }) async => NoticeListEntity(total: notices.length, list: notices);
 }
 
 void main() {
@@ -488,6 +493,96 @@ void main() {
       );
     },
   );
+
+  int exposures() =>
+      analytics.logged.where((e) => e.$2.name == 'survey_banner').length;
+
+  testWidgets('survey banner is not exposed while another tab is open', (
+    tester,
+  ) async {
+    final cubit = V5FeedCubit(_NoticeRepo())..load(V5List.feed);
+    addTearDown(cubit.close);
+    final router = RootStackRouter.build(
+      routes: [
+        AutoRoute(
+          path: '/',
+          page: PageInfo('Tabs', builder: (_) => const AutoTabsRouter()),
+          children: [
+            AutoRoute(
+              path: '',
+              page: PageInfo(
+                'Feed',
+                builder: (_) => const Scaffold(body: V5FeedPage()),
+              ),
+            ),
+            AutoRoute(
+              path: 'other',
+              page: PageInfo('Other', builder: (_) => const Text('OTHER')),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: BlocProvider.value(
+          value: cubit,
+          child: MaterialApp.router(routerConfig: router.config()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tabs = router.innerRouterOf<TabsRouter>('Tabs')!..setActiveIndex(1);
+    await tester.pumpAndSettle();
+
+    await surveyRepo.recordPublishedNotice();
+    await tester.pumpAndSettle();
+    expect(exposures(), 0);
+
+    tabs.setActiveIndex(0);
+    await tester.pumpAndSettle();
+    expect(exposures(), 1);
+  });
+
+  testWidgets('survey banner is exposed only once scrolled into view', (
+    tester,
+  ) async {
+    final cubit = V5FeedCubit(
+      _NoticeRepo([
+        for (var i = 1; i <= 20; i++)
+          NoticeEntity.mock(
+            id: i,
+            createdAt: DateTime(2026, 12, 1),
+            title: '공지 $i',
+            content: '본문',
+          ),
+      ]),
+    )..load(V5List.feed);
+    addTearDown(cubit.close);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const Scaffold(body: V5FeedPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(CustomScrollView);
+    await tester.drag(list, const Offset(0, -150));
+    await tester.pumpAndSettle();
+
+    await surveyRepo.recordPublishedNotice();
+    await tester.pumpAndSettle();
+    expect(exposures(), 0);
+
+    await tester.drag(list, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(exposures(), 1);
+  });
 
   testWidgets(
     'V5UiModeCard shows feedback rows only in v5, gates write row on publishedNoticeCount, and skips comparisons on re-answer',

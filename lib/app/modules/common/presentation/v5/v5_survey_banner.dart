@@ -30,7 +30,10 @@ class V5SurveyBannerSlot extends StatefulWidget {
 class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   ModalRoute<dynamic>? _route;
   Animation<double>? _routeAnimation;
+  ScrollableState? _scrollable;
+  ScrollPosition? _position;
   Size _screenSize = Size.zero;
+  bool _tabVisible = true;
   bool _checkScheduled = false;
   (V5SurveyRepository, V5SurveyType, int)? _pendingExposure;
 
@@ -38,6 +41,14 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _screenSize = MediaQuery.sizeOf(context);
+    // Inactive tabs stay laid out at the same place in the tab stack.
+    _tabVisible = Visibility.of(context);
+    _scrollable = Scrollable.maybeOf(context);
+    final position = _scrollable?.position;
+    if (_position != position) {
+      _position?.removeListener(_scheduleVisibilityCheck);
+      _position = position?..addListener(_scheduleVisibilityCheck);
+    }
     _route = ModalRoute.of(context);
     final routeAnimation = _route?.animation;
     if (_routeAnimation != routeAnimation) {
@@ -55,7 +66,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   }
 
   void _scheduleVisibilityCheck() {
-    if (_checkScheduled || !mounted) return;
+    if (_pendingExposure == null || _checkScheduled || !mounted) return;
     _checkScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkScheduled = false;
@@ -66,7 +77,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   void _logExposureIfVisible() {
     if (!mounted) return;
     final pending = _pendingExposure;
-    if (pending == null) return;
+    if (pending == null || !_tabVisible) return;
     if (_route != null && (_route!.offstage || !_route!.isCurrent)) return;
     if (_routeAnimation != null &&
         _routeAnimation!.status != AnimationStatus.completed) {
@@ -79,8 +90,17 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
       return;
     }
     final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
-    final visible = rect.intersect(Offset.zero & _screenSize);
-    if (visible.width <= 0 || visible.height <= 0) return;
+    var viewport = Offset.zero & _screenSize;
+    if (_scrollable?.context.findRenderObject() case final RenderBox box
+        when box.hasSize && box.attached) {
+      viewport = viewport.intersect(box.localToGlobal(Offset.zero) & box.size);
+    }
+    final visible = rect.intersect(viewport);
+    if (visible.width < rect.width * 0.5 ||
+        visible.height < rect.height * 0.5) {
+      return;
+    }
+    _pendingExposure = null;
 
     final (repo, survey, showCount) = pending;
     if (!repo.claimBannerExposure(survey, showCount)) return;
@@ -92,6 +112,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
 
   @override
   void dispose() {
+    _position?.removeListener(_scheduleVisibilityCheck);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     super.dispose();
   }
