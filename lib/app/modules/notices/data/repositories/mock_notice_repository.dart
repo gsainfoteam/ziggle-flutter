@@ -179,6 +179,7 @@ class MockNoticeRepository implements NoticeRepository {
     required int id,
     required String content,
     DateTime? deadline,
+    Language lang = Language.ko,
   }) {
     throw UnimplementedError();
   }

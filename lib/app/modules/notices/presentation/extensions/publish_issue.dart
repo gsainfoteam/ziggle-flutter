@@ -10,6 +10,8 @@ extension PublishIssueX on BuildContext {
     showToast(
       switch (issue) {
         NoticePublishIssue.englishMissing => messages.englishMissing,
+        NoticePublishIssue.postedKept => messages.postedKept,
+        NoticePublishIssue.refreshFailed => messages.refreshFailed,
       },
       duration: const Duration(seconds: 4),
     );

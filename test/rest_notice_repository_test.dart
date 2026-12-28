@@ -19,10 +19,16 @@ class _FakeNoticeApi extends Fake implements NoticeApi {
   final queries = <GetNoticeQueryModel>[];
   final completers = <Language, Completer<NoticeModel>>{};
   ModifyNoticeModel? lastModify;
+  String? lastModifyLang;
 
   @override
-  Future<NoticeModel> modifyNotice(int id, ModifyNoticeModel model) async {
+  Future<NoticeModel> modifyNotice(
+    int id,
+    ModifyNoticeModel model,
+    String? lang,
+  ) async {
     lastModify = model;
+    lastModifyLang = lang;
     return _notice(id, Language.ko);
   }
 
@@ -122,6 +128,10 @@ void main() {
 
     await repo.modify(id: 42, content: '<p>수정</p>');
     expect(api.lastModify!.toJson().containsKey('deadline'), isFalse);
+    expect(api.lastModifyLang, isNull);
+
+    await repo.modify(id: 42, content: '<p>Edit</p>', lang: Language.en);
+    expect(api.lastModifyLang, 'en');
   });
 
   test('getNotice with getAllLanguages rethrows when a language in primary.langs fails', () async {

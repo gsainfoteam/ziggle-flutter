@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
@@ -19,12 +20,16 @@ part 'notice_write_bloc.freezed.dart';
 class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
   final NoticeRepository _repository;
   final DraftSaveRepository _draftSaveRepository;
-  _EditProgress? _editProgress;
+
+  /// The notice as it was before the first attempt to publish the current edit,
+  /// kept until an attempt succeeds. Anything the server has beyond it was
+  /// posted by an earlier attempt.
+  NoticeEntity? _editBase;
 
   NoticeWriteBloc(this._repository, this._draftSaveRepository)
     : super(const _Initial()) {
     on<_Init>((event, emit) async {
-      _editProgress = null;
+      _editBase = null;
       try {
         final draft = await _draftSaveRepository.getDraft();
         emit(_Draft(draft ?? NoticeWriteDraftEntity()));
@@ -92,9 +97,8 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
         emit(_Loading(draft));
 
         if (event.prevNotice != null) {
-          final notice = await _publishEdit(event.prevNotice!, draft);
-          V5FeedCubit.notifyUpdated(notice);
-          emit(_Done(draft, notice));
+          final result = await _publishEdit(event.prevNotice!, draft);
+          emit(_Done(draft, result.notice, issue: result.issue));
         } else {
           final notice = await _repository.write(
             title: draft.titles[Language.ko]!,
@@ -141,98 +145,143 @@ class NoticeWriteBloc extends Bloc<NoticeWriteEvent, NoticeWriteState> {
     });
   }
 
-  Future<NoticeEntity> _publishEdit(
+  /// Posts what [draft] adds to [previous].
+  ///
+  /// An edit takes several requests and any of them can fail. A retry reads the
+  /// notice again and sends only what the server does not have yet.
+  Future<({NoticeEntity notice, NoticePublishIssue? issue})> _publishEdit(
     NoticeEntity previous,
     NoticeWriteDraftEntity draft,
   ) async {
     final id = previous.id;
-    final retry = _editProgress?.noticeId == id;
-    final progress = retry
-        ? _editProgress!
-        : (_editProgress = _EditProgress(id));
-    // Refresh inside the write flow so a failed refresh leaves the draft retryable.
-    final notice = retry
+    final retrying = _editBase != null;
+    final base = _editBase ??= previous;
+    final notice = retrying
         ? await _repository.getNotice(id, getAllLanguages: true)
         : previous;
+    final currentDeadline = notice.currentDeadline ?? notice.deadline;
+    var keptPosted = false;
 
     final korean = draft.bodies[Language.ko];
-    if (!notice.isPublished && korean != null && korean != progress.korean) {
+    if (!notice.isPublished &&
+        korean != null &&
+        korean != notice.contents[Language.ko]) {
       await _repository.modify(
         id: id,
         content: korean,
-        deadline: notice.deadline ?? notice.currentDeadline,
+        deadline: currentDeadline,
       );
-      progress.korean = korean;
     }
 
     final english = draft.bodies[Language.en];
-    if (english != null &&
-        !progress.englishAdded &&
-        !notice.langs.contains(Language.en) &&
-        !notice.contents.containsKey(Language.en)) {
-      await _repository.writeForeign(
-        id: id,
-        deadline: notice.deadline,
-        title: draft.titles[Language.en]!,
-        content: english,
-        contentId: 1,
-        lang: Language.en,
-      );
-      progress.englishAdded = true;
+    if (english != null && !base.hasEnglish) {
+      if (!notice.hasEnglish) {
+        await _repository.writeForeign(
+          id: id,
+          deadline: notice.deadline,
+          title: draft.titles[Language.en]!,
+          content: english,
+          contentId: 1,
+          lang: Language.en,
+        );
+      } else {
+        // The server has no way to change a title that is already posted.
+        keptPosted = draft.titles[Language.en] != notice.titles[Language.en];
+        if (english != notice.contents[Language.en]) {
+          try {
+            await _repository.modify(
+              id: id,
+              content: english,
+              deadline: currentDeadline,
+              lang: Language.en,
+            );
+          } catch (e) {
+            // The server refuses edits a while after the notice was created.
+            if (e.statusCode != 403) rethrow;
+            keptPosted = true;
+          }
+        }
+      }
     }
 
     if (draft.additionalContent[Language.ko] case final additional?) {
-      final change = (content: additional, deadline: draft.deadline);
-      var saved = progress.additional;
-      if (saved == null || saved.change != change) {
-        final deadline = draft.deadline ?? notice.currentDeadline;
+      final posted = notice.additionalContents.where(
+        (entry) => entry.id > base.lastContentId && entry.content.isNotEmpty,
+      );
+      final postedKorean = posted
+          .where((entry) => entry.lang == Language.ko)
+          .lastOrNull;
+      // Posted additions can't be changed, so a revised text is not sent again.
+      final unsent = postedKorean == null ? additional : '';
+      if (postedKorean != null && postedKorean.content != additional) {
+        keptPosted = true;
+      }
+      final deadline = draft.deadline ?? notice.currentDeadline;
+      final deadlineChanged =
+          deadline != null &&
+          notice.currentDeadline?.isAtSameMomentAs(deadline) != true;
+
+      var contentId = postedKorean?.id;
+      if (unsent.isNotEmpty || deadlineChanged) {
         final added = await _repository.addAdditionalContent(
           id: id,
-          content: additional,
+          content: unsent,
           deadline: deadline,
         );
-        saved = (change: change, id: added.lastContentId, deadline: deadline);
-        progress.additional = saved;
-        progress.additionalEnglishAdded = false;
+        contentId ??= added.lastContentId;
       }
 
-      final contentId = saved.id;
-      final english = draft.additionalContent[Language.en];
-      if (english != null &&
-          !progress.additionalEnglishAdded &&
-          !notice.additionalContents.any(
-            (entry) => entry.id == contentId && entry.lang == Language.en,
-          )) {
-        await _repository.writeForeign(
-          id: id,
-          contentId: contentId,
-          content: english,
-          deadline: saved.deadline,
-          lang: Language.en,
+      final english = draft.additionalContent[Language.en] ?? '';
+      if (contentId != null && english.isNotEmpty) {
+        final postedEnglish = posted.firstWhereOrNull(
+          (entry) => entry.id == contentId && entry.lang == Language.en,
         );
-        progress.additionalEnglishAdded = true;
+        if (postedEnglish == null) {
+          await _repository.writeForeign(
+            id: id,
+            contentId: contentId,
+            content: english,
+            deadline: deadline,
+            lang: Language.en,
+          );
+        } else if (postedEnglish.content != english) {
+          keptPosted = true;
+        }
       }
     }
 
-    final noticeAfterEdit = await _repository.getNotice(id);
-    _editProgress = null;
-    return noticeAfterEdit;
+    // Everything is posted. Failing to read it back is not a failed publish.
+    _editBase = null;
+    final issue = keptPosted ? NoticePublishIssue.postedKept : null;
+    try {
+      final refreshed = await _repository.getNotice(id, getAllLanguages: true);
+      V5FeedCubit.notifyUpdated(refreshed);
+      return (notice: refreshed, issue: issue);
+    } catch (_) {
+      return (
+        notice: notice,
+        issue: issue ?? NoticePublishIssue.refreshFailed,
+      );
+    }
   }
 }
 
-class _EditProgress {
-  _EditProgress(this.noticeId);
-
-  final int noticeId;
-  String? korean;
-  bool englishAdded = false;
-  ({({String content, DateTime? deadline}) change, int id, DateTime? deadline})?
-  additional;
-  bool additionalEnglishAdded = false;
+extension on NoticeEntity {
+  bool get hasEnglish =>
+      langs.contains(Language.en) || contents.containsKey(Language.en);
 }
 
 /// What the author should know after a publish that still went through.
-enum NoticePublishIssue { englishMissing }
+enum NoticePublishIssue {
+  /// The Korean notice is posted, but its English version is not.
+  englishMissing,
+
+  /// A retry changed something an earlier attempt had already posted for good.
+  postedKept,
+
+  /// The edit is posted, but the updated notice could not be loaded.
+  refreshFailed,
+}
 
 @freezed
 class NoticeWriteEvent with _$NoticeWriteEvent {

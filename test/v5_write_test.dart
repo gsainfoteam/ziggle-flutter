@@ -182,6 +182,7 @@ class _Repository extends Fake
     required int id,
     required String content,
     DateTime? deadline,
+    Language lang = Language.ko,
   }) async {
     modifiedDeadline = deadline;
     if (enforceServerDeadlinePresence) {
@@ -548,6 +549,27 @@ void main() {
     await tap(tester, '발행');
     expect(repo.newDeadline, DateTime(2030, 3, 1, 0, 34));
     expect(repo.requests, ['additional 42 ']);
+  });
+
+  testWidgets('an edit that cannot be reloaded still counts as published', (
+    tester,
+  ) async {
+    await open(tester, edit: true);
+    await tap(tester, '추가 공지 작성');
+    await tester.enterText(find.byType(TextField), '추가');
+    await tap(tester, '완료');
+    repo.failGetNotice = true;
+    await tester.tap(find.text('발행'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(repo.requests, ['additional 42 추가']);
+    expect(find.text('Home'), findsOneWidget);
+    expect(
+      find.widgetWithText(V5Toast, '수정한 내용은 게시됐어요. 공지를 다시 열면 확인할 수 있어요.'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
   });
 
   testWidgets('a failed load offers a retry instead of an incomplete editor', (

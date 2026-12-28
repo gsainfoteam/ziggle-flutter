@@ -145,6 +145,7 @@ class NoticeBloc extends Bloc<NoticeEvent, NoticeState> {
         );
       }
     });
+    on<_Edited>((event, emit) => emit(_Loaded(_applyOverrides(event.notice))));
     on<_SetBookmark>((event, emit) {
       final entity = state.entity;
       if (entity == null) return;
@@ -257,6 +258,9 @@ sealed class NoticeEvent with _$NoticeEvent {
   const factory NoticeEvent.removeReaction(NoticeReaction reaction) =
       _RemoveReaction;
   const factory NoticeEvent.getFull() = _GetFull;
+
+  /// The notice was edited and [notice] is its latest version in all languages.
+  const factory NoticeEvent.edited(NoticeEntity notice) = _Edited;
   const factory NoticeEvent.setBookmark(bool bookmarked) = _SetBookmark;
   const factory NoticeEvent.syncReactions(
     List<NoticeReactionEntity> reactions,

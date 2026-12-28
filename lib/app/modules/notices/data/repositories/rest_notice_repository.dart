@@ -191,10 +191,12 @@ class RestNoticeRepository implements NoticeRepository {
     required int id,
     required String content,
     DateTime? deadline,
+    Language lang = Language.ko,
   }) {
     return _api.modifyNotice(
       id,
       ModifyNoticeModel(body: content, deadline: deadline),
+      lang == Language.ko ? null : lang.name,
     );
   }
 

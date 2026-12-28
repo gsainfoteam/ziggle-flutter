@@ -45,6 +45,7 @@ abstract class NoticeRepository {
     required int id,
     required String content,
     DateTime? deadline,
+    Language lang = Language.ko,
   });
   Future<void> deleteNotice(int id);
   Future<NoticeEntity> sendNotification(int id);

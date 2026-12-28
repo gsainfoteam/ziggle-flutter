@@ -10,6 +10,7 @@ import 'package:ziggle/app/modules/core/domain/enums/language.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
+import 'package:ziggle/app/modules/notices/presentation/extensions/publish_issue.dart';
 import 'package:ziggle/app/modules/user/presentation/v5/v5_menu.dart';
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/gen/assets.gen.dart';
@@ -87,9 +88,10 @@ class V5EditPage extends StatelessWidget {
     final changed = state.draft.deadline;
     return BlocListener<NoticeWriteBloc, NoticeWriteState>(
       listener: (context, state) => state.mapOrNull<void>(
-        done: (_) {
+        done: (value) {
           V5Haptics.success();
-          context.read<NoticeBloc>().add(const NoticeEvent.getFull());
+          context.read<NoticeBloc>().add(NoticeEvent.edited(value.notice));
+          context.showPublishIssue(value.issue);
           context.maybePop();
         },
         error: (value) {
