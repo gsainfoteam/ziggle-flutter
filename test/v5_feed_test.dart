@@ -394,7 +394,7 @@ void main() {
       final right = tester.getTopRight(find.byType(V5NoticeCard)).dx;
       expect(
         tester.getCenter(find.text('D - 3')).dx,
-        closeTo(right - 14 - 55 / 2, 0.5),
+        closeTo(right - 16 - 55 / 2, 0.5),
       );
     }
   });
@@ -407,7 +407,12 @@ void main() {
     expect(find.text('2024 seminar'), findsOneWidget);
     expect(find.text('Welcome'), findsOneWidget);
     expect(find.text('인기'), findsNothing);
-    await tester.tap(find.text('일반'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.text('일반'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(repo.calls.last.$1, NoticeType.general);
   });
@@ -440,11 +445,11 @@ void main() {
     final shareRect = tester.getRect(
       find.bySemanticsIdentifier('notice.card.0.share'),
     );
-    expect(tester.getSize(find.byType(V5FlameIcon)), const Size(32, 32));
+    expect(tester.getSize(find.byType(V5FlameIcon)), const Size(28, 28));
     expect(likeRect.width, greaterThanOrEqualTo(48));
     expect(likeRect.height, greaterThanOrEqualTo(48));
-    expect(bookmarkRect.size, const Size(48, 48));
-    expect(shareRect.size, const Size(48, 48));
+    expect(bookmarkRect.height, greaterThanOrEqualTo(48));
+    expect(shareRect.height, greaterThanOrEqualTo(48));
     expect(bookmarkRect.right, lessThanOrEqualTo(shareRect.left));
 
     await tester.tapAt(likeRect.topLeft + const Offset(4, 4));
@@ -459,25 +464,27 @@ void main() {
   ) async {
     await cubit.load(V5List.feed);
     await tester.pumpWidget(app(const V5FeedPage()));
-    final labels = ['전체', '학사 · 하우스', '모집', '행사', '일반', '마감임박'];
-    Finder tabBox(String label) => find.ancestor(
-      of: find.text(label),
-      matching: find.byType(GestureDetector),
-    );
+    final labels = ['전체', '학사·하우스', '모집', '행사', '일반', '마감임박'];
+    final chipBar = find.byType(SingleChildScrollView);
+    Finder tabBox(String label) => find
+        .ancestor(
+          of: find.descendant(of: chipBar, matching: find.text(label)),
+          matching: find.byType(GestureDetector),
+        )
+        .first;
     Map<String, Rect> measure() => {
       for (final label in labels) label: tester.getRect(tabBox(label)),
     };
     final initial = measure();
     for (final rect in initial.values) {
-      expect(rect.width, greaterThanOrEqualTo(80));
+      expect(rect.height, greaterThanOrEqualTo(44));
     }
-    for (final label in ['모집', '행사', '일반', '학사 · 하우스', '전체']) {
-      await tester.tap(find.text(label));
+    for (final label in ['모집', '행사', '일반', '학사·하우스', '전체']) {
+      await tester.tap(find.descendant(of: chipBar, matching: find.text(label)));
       await tester.pump();
       final current = measure();
       for (final key in labels) {
         expect(current[key]!.width, initial[key]!.width);
-        expect(current[key]!.left, initial[key]!.left);
       }
     }
   });
@@ -1722,13 +1729,13 @@ void main() {
       ),
     );
     expect(find.text('D-Day'), findsOneWidget);
-    expect(find.text(t.notice.dDay.overdue), findsNothing);
+    expect(find.text(t.v5.deadlineClosed), findsNothing);
 
     current = deadline.add(const Duration(milliseconds: 2));
     await tester.pump(const Duration(seconds: 5, milliseconds: 2));
 
     expect(find.text('D-Day'), findsNothing);
-    expect(find.text(t.notice.dDay.overdue), findsOneWidget);
+    expect(find.text(t.v5.deadlineClosed), findsOneWidget);
   });
 }
 

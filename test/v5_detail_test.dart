@@ -420,7 +420,7 @@ void main() {
     await open(tester);
     final chip = find.text('D - 3');
     expect(tester.widget<Text>(chip).style?.color, V5.orange500);
-    expect(find.text('기한 지남'), findsNothing);
+    expect(find.text('마감'), findsNothing);
     await tap(tester, find.text('공지'));
   });
 
@@ -454,7 +454,7 @@ void main() {
     );
     await open(tester);
     final deadline = find.text('2024.03.30. 18:00');
-    expect(find.text('기한 지남'), findsOneWidget);
+    expect(find.text('마감'), findsOneWidget);
     expect(tester.widget<Text>(deadline).style?.color, V5.gray600);
     await tester.drag(find.byType(NestedScrollView), const Offset(0, -400));
     await tester.pumpAndSettle();
