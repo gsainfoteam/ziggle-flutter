@@ -4,10 +4,10 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/di/locator.dart';
-import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_time_ago.dart';
 import 'package:ziggle/app/modules/core/data/models/analytics_event.dart';
 import 'package:ziggle/app/modules/core/domain/enums/page_source.dart';
 import 'package:ziggle/app/modules/core/domain/repositories/analytics_repository.dart';
@@ -18,6 +18,8 @@ import 'package:ziggle/app/modules/notices/presentation/widgets/infinite_scroll.
 import 'package:ziggle/app/router.gr.dart';
 import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
+
+import 'v5_category_tag.dart';
 
 class V5SearchPage extends StatefulWidget {
   const V5SearchPage({super.key});
@@ -242,19 +244,28 @@ class _Results extends StatelessWidget {
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 2,
+                        spacing: 6,
                         children: [
-                          Text(
-                            notice.titles.current,
-                            style: V5.label16,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          Row(
+                            spacing: 8,
+                            children: [
+                              V5CategoryTag(notice: notice),
+                              Expanded(
+                                child: Text(
+                                  '${notice.group?.name ?? notice.author.name} · ${v5TimeAgo(context, notice.createdAt)}',
+                                  style: V5.caption13.copyWith(
+                                    color: V5.gray600,
+                                    letterSpacing: 0,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
                           Text(
-                            '${notice.group?.name ?? notice.author.name} · ${notice.createdAt.getTimeAgo(context)}',
-                            style: V5.caption12.copyWith(color: V5.gray500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            notice.titles.current,
+                            style: V5.title16Medium.copyWith(letterSpacing: 0),
                           ),
                         ],
                       ),

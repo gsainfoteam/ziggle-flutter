@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
@@ -21,9 +23,11 @@ class V5PreviewPage extends StatelessWidget {
   NoticeEntity _preview(BuildContext context) {
     final draft = context.read<NoticeWriteBloc>().state.draft;
     if (!editing) {
+      final user = UserBloc.userOrNull(context)!;
       return NoticeEntity.fromDraft(
         draft: draft,
-        user: UserBloc.userOrNull(context)!,
+        user: user,
+        authorUuid: user.uuid,
       );
     }
     final notice = context.read<NoticeBloc>().state.entity!;
@@ -39,26 +43,57 @@ class V5PreviewPage extends StatelessWidget {
 
   void _feed(BuildContext context, NoticeEntity notice, DateTime? deadline) {
     final t = context.t.v5.compose;
-    showV5Sheet<void>(
-      context,
-      background: V5.gray50,
-      gap: 14,
-      child: Column(
-        spacing: 14,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          V5SheetHeader(title: t.cardPreview, subtitle: t.cardHint),
-          V5NoticeCard.preview(
-            notice: notice,
-            deadline: deadline,
-            body: previewText(notice.contents.current),
-          ),
-          V5Button(
-            label: t.close,
-            style: V5ButtonStyle.outline,
-            onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
-          ),
-        ],
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: V5.gray50,
+      barrierColor: const Color(0x66000000),
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          10,
+          20,
+          max(34, MediaQuery.paddingOf(context).bottom),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: V5.gray300,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            V5SheetHeader(title: t.cardPreview, subtitle: t.cardHint),
+            Flexible(
+              child: SingleChildScrollView(
+                child: V5NoticeCard.preview(
+                  notice: notice,
+                  deadline: deadline,
+                  body: previewText(notice.contents.current),
+                ),
+              ),
+            ),
+            V5Button(
+              label: t.close,
+              style: V5ButtonStyle.outline,
+              onPressed: () =>
+                  Navigator.of(context, rootNavigator: true).pop(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -111,6 +146,7 @@ class V5PreviewPage extends StatelessWidget {
               child: V5DetailContent(
                 notice: notice,
                 preview: true,
+                isDraftPreview: !editing,
                 deadline: deadline,
               ),
             ),

@@ -124,6 +124,7 @@ class NoticeEntity {
   factory NoticeEntity.fromDraft({
     required NoticeWriteDraftEntity draft,
     required UserEntity user,
+    String authorUuid = '',
   }) => NoticeEntity(
     id: 0,
     views: 0,
@@ -137,7 +138,7 @@ class NoticeEntity {
     contents: draft.bodies,
     additionalContents: [],
     reactions: [],
-    author: AuthorEntity(name: user.name, uuid: ''),
+    author: AuthorEntity(name: user.name, uuid: authorUuid),
     images: draft.images.map((file) => FileImage(file)).toList(),
     documents: [],
     isReminded: false,

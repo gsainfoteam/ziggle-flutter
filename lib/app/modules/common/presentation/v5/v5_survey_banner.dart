@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/domain/v5_survey_config.dart';
@@ -21,7 +22,14 @@ import 'package:ziggle/gen/strings.g.dart';
 /// Logs `view_survey_banner` once per distinct `(survey, showCount)` exposure
 /// rather than on every widget rebuild.
 class V5SurveyBannerSlot extends StatefulWidget {
-  const V5SurveyBannerSlot({super.key});
+  const V5SurveyBannerSlot({
+    super.key,
+    this.occludedTop = 0,
+    this.occludedTopListenable,
+  });
+
+  final double occludedTop;
+  final ValueListenable<double>? occludedTopListenable;
 
   @override
   State<V5SurveyBannerSlot> createState() => _V5SurveyBannerSlotState();
@@ -37,6 +45,24 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
   bool _tabVisible = true;
   bool _checkScheduled = false;
   (V5SurveyRepository, V5SurveyType, int)? _pendingExposure;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.occludedTopListenable?.addListener(_scheduleVisibilityCheck);
+  }
+
+  @override
+  void didUpdateWidget(V5SurveyBannerSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.occludedTopListenable != widget.occludedTopListenable) {
+      oldWidget.occludedTopListenable?.removeListener(_scheduleVisibilityCheck);
+      widget.occludedTopListenable?.addListener(_scheduleVisibilityCheck);
+      _scheduleVisibilityCheck();
+    } else if (oldWidget.occludedTop != widget.occludedTop) {
+      _scheduleVisibilityCheck();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -114,7 +140,17 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
     var viewport = Offset.zero & _screenSize;
     if (_scrollable?.context.findRenderObject() case final RenderBox box
         when box.hasSize && box.attached) {
-      viewport = viewport.intersect(box.localToGlobal(Offset.zero) & box.size);
+      final scrollRect = box.localToGlobal(Offset.zero) & box.size;
+      final occludedTop =
+          widget.occludedTopListenable?.value ?? widget.occludedTop;
+      viewport = viewport.intersect(
+        Rect.fromLTRB(
+          scrollRect.left,
+          scrollRect.top + occludedTop,
+          scrollRect.right,
+          scrollRect.bottom,
+        ),
+      );
     }
     final visible = rect.intersect(viewport);
     if (visible.width < rect.width * 0.5 ||
@@ -133,6 +169,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
 
   @override
   void dispose() {
+    widget.occludedTopListenable?.removeListener(_scheduleVisibilityCheck);
     _position?.removeListener(_scheduleVisibilityCheck);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _secondaryRouteAnimation?.removeStatusListener(
@@ -161,7 +198,7 @@ class _V5SurveyBannerSlotState extends State<V5SurveyBannerSlot> {
         final bannerText = context.t.v5.survey.banner;
         final isWrite = survey == V5SurveyType.write;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: V5SurveyBanner(
             title: isWrite ? bannerText.writeTitle : bannerText.homeTitle,
             description: isWrite ? bannerText.writeDesc : bannerText.homeDesc,

@@ -6,12 +6,14 @@ class ZigglePressable extends StatefulWidget {
     super.key,
     required this.onPressed,
     required this.child,
+    this.onTapDown,
     this.decoration = const BoxDecoration(),
     this.behavior,
     this.haptic = true,
   });
 
   final VoidCallback? onPressed;
+  final VoidCallback? onTapDown;
   final Widget child;
   final BoxDecoration decoration;
   final HitTestBehavior? behavior;
@@ -32,6 +34,7 @@ class _ZigglePressableState extends State<ZigglePressable> {
       behavior: widget.behavior,
       onTapDown: (_) {
         if (widget.onPressed == null) return;
+        widget.onTapDown?.call();
         if (widget.haptic) HapticFeedback.lightImpact();
         setState(() {
           _pressed = true;

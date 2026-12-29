@@ -450,7 +450,7 @@ class _V5PublishConfirmSheetState extends State<V5PublishConfirmSheet> {
     final date = due == null
         ? t.none
         : '${v5Date(context, due)} · ${due.isBefore(DateTime.now())
-              ? context.t.notice.dDay.overdue
+              ? context.t.v5.deadlineClosed
               : days == 0
               ? 'D-Day'
               : 'D-$days'}';

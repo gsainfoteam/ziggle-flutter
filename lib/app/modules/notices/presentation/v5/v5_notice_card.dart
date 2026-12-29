@@ -1,11 +1,13 @@
 import 'dart:math';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/cover_resize_image.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_time_ago.dart';
 import 'package:ziggle/app/modules/notices/domain/entities/notice_entity.dart';
 import 'package:ziggle/app/modules/notices/domain/enums/notice_reaction.dart';
 import 'package:ziggle/app/modules/notices/presentation/functions/preview_text.dart';
@@ -13,6 +15,7 @@ import 'package:ziggle/gen/assets.gen.dart';
 import 'package:ziggle/gen/fonts.gen.dart';
 import 'package:ziggle/gen/strings.g.dart';
 
+import 'v5_category_tag.dart';
 import 'v5_deadline_chip.dart';
 
 class V5NoticeCard extends StatelessWidget {
@@ -52,6 +55,10 @@ class V5NoticeCard extends StatelessWidget {
     final preview = previewBody != null;
     final liked = !preview && notice.reacted(NoticeReaction.like);
     final images = notice.images;
+    final body = images.isEmpty
+        ? (previewBody ?? previewText(notice.contents.current)).trim()
+        : '';
+    final deadline = previewDeadline ?? notice.currentDeadline;
     final id = 'notice.card.${notice.id}';
     return Semantics(
       identifier: id,
@@ -64,98 +71,80 @@ class V5NoticeCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
+                  spacing: 10,
                   children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 24),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                icons.author.svg(),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    notice.group?.name ?? notice.author.name,
-                                    style: V5.label14.copyWith(
-                                      color: V5.gray600,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  preview
-                                      ? context.t.v5.compose.justNow
-                                      : notice.createdAt.getTimeAgo(context),
-                                  style: V5.caption12.copyWith(
-                                    color: V5.gray400,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if ((previewDeadline ?? notice.currentDeadline)
-                              case final deadline?) ...[
-                            const SizedBox(width: 8),
-                            V5DeadlineChip(deadline),
-                          ],
-                        ],
+                    _MetaRow(
+                      tag: V5CategoryTag(notice: notice),
+                      author: Text(
+                        notice.group?.name ?? notice.author.name,
+                        style: V5.label14.copyWith(letterSpacing: 0),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: images.isEmpty ? 6 : 12,
-                      children: [
-                        Text(
-                          notice.titles.current,
-                          style: V5.title18,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      time: Text(
+                        preview
+                            ? context.t.v5.compose.justNow
+                            : v5TimeAgo(context, notice.createdAt),
+                        style: V5.caption13.copyWith(
+                          color: V5.gray600,
+                          letterSpacing: 0,
                         ),
-                        if (images.isEmpty)
-                          Text(
-                            previewBody ?? previewText(notice.contents.current),
-                            style: V5.caption12.copyWith(color: V5.gray400),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          )
-                        else
-                          _Thumbnails(images),
-                      ],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      deadline: deadline == null
+                          ? null
+                          : V5DeadlineChip(deadline),
                     ),
+                    Text(
+                      notice.titles.current,
+                      style: V5.title18.copyWith(letterSpacing: 0),
+                    ),
+                    if (images.isNotEmpty)
+                      _Thumbnails(images)
+                    else if (body.isNotEmpty)
+                      Text(
+                        body,
+                        style: V5.body14.copyWith(
+                          color: V5.gray600,
+                          letterSpacing: 0,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Row(
-                  children: [
-                    Semantics(
-                      identifier: '$id.like',
-                      button: true,
-                      label: context.t.v5.fire,
-                      selected: liked,
-                      child: GestureDetector(
-                        onTap: onLike,
-                        behavior: HitTestBehavior.opaque,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 10, right: 12),
+              Row(
+                children: [
+                  Semantics(
+                    identifier: '$id.like',
+                    button: true,
+                    label: context.t.v5.fire,
+                    selected: liked,
+                    child: GestureDetector(
+                      onTapDown: !liked && onLike != null
+                          ? (_) => V5Haptics.prepareFlame()
+                          : null,
+                      onTap: onLike,
+                      behavior: HitTestBehavior.opaque,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 50,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+                          child: SizedBox(
+                            height: 28,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               spacing: 4,
                               children: [
-                                V5FlameIcon(active: liked, size: 32),
+                                V5FlameIcon(active: liked, size: 28),
                                 Text(
                                   preview ? '0' : '${notice.likes}',
                                   style: const TextStyle(
@@ -172,18 +161,21 @@ class V5NoticeCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Spacer(),
-                    Semantics(
-                      identifier: '$id.bookmark',
-                      button: true,
-                      label: context.t.v5.bookmarks,
-                      selected: !preview && notice.isBookmarked,
-                      child: GestureDetector(
-                        onTap: onBookmark,
-                        behavior: HitTestBehavior.opaque,
+                  ),
+                  const Spacer(),
+                  Semantics(
+                    identifier: '$id.bookmark',
+                    button: true,
+                    label: context.t.v5.bookmarks,
+                    selected: !preview && notice.isBookmarked,
+                    child: GestureDetector(
+                      onTap: onBookmark,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 10, 6, 12),
                         child: SizedBox(
-                          width: 48,
-                          height: 48,
+                          width: 24,
+                          height: 28,
                           child: Center(
                             child:
                                 (!preview && notice.isBookmarked
@@ -194,24 +186,27 @@ class V5NoticeCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Semantics(
-                      identifier: '$id.share',
-                      button: true,
-                      label: context.t.v5.share,
-                      child: GestureDetector(
-                        onTap: onShare,
-                        behavior: HitTestBehavior.opaque,
+                  ),
+                  Semantics(
+                    identifier: '$id.share',
+                    button: true,
+                    label: context.t.v5.share,
+                    child: GestureDetector(
+                      onTap: onShare,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 10, 16, 12),
                         child: SizedBox(
-                          width: 48,
-                          height: 48,
+                          width: 24,
+                          height: 28,
                           child: Center(
                             child: icons.share.svg(width: 24, height: 24),
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -219,6 +214,116 @@ class V5NoticeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MetaRow extends MultiChildRenderObjectWidget {
+  _MetaRow({
+    required Widget tag,
+    required Widget author,
+    required Widget time,
+    Widget? deadline,
+  }) : super(children: [tag, author, time, ?deadline]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMetaRow();
+}
+
+class _MetaParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderMetaRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _MetaParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _MetaParentData> {
+  static const _gap = 8.0;
+  static const _minHeight = 24.0;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _MetaParentData) {
+      child.parentData = _MetaParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final maxWidth = constraints.maxWidth;
+    final tag = firstChild!;
+    final author = childAfter(tag)!;
+    final time = childAfter(author)!;
+    final deadline = childAfter(time);
+
+    var availableLeft = maxWidth;
+    if (deadline != null) {
+      deadline.layout(
+        BoxConstraints(maxWidth: maxWidth),
+        parentUsesSize: true,
+      );
+      availableLeft = max(0, maxWidth - deadline.size.width - _gap);
+    }
+
+    tag.layout(
+      BoxConstraints(maxWidth: availableLeft),
+      parentUsesSize: true,
+    );
+
+    final afterTag = max(0.0, availableLeft - tag.size.width - _gap);
+    time.layout(
+      BoxConstraints(maxWidth: afterTag),
+      parentUsesSize: true,
+    );
+
+    final authorMax = max(0.0, afterTag - time.size.width - _gap);
+    author.layout(
+      BoxConstraints(maxWidth: authorMax),
+      parentUsesSize: true,
+    );
+
+    var height = max(_minHeight, max(tag.size.height, time.size.height));
+    if (author.size.width > 0) {
+      height = max(height, author.size.height);
+    }
+    if (deadline != null) {
+      height = max(height, deadline.size.height);
+    }
+
+    size = constraints.constrain(Size(maxWidth, height));
+
+    double centerY(RenderBox child) => (size.height - child.size.height) / 2;
+
+    (tag.parentData! as _MetaParentData).offset = Offset(0, centerY(tag));
+    final authorX = tag.size.width + _gap;
+    (author.parentData! as _MetaParentData).offset = Offset(
+      authorX,
+      centerY(author),
+    );
+    final timeX = author.size.width > 0
+        ? authorX + author.size.width + _gap
+        : authorX;
+    (time.parentData! as _MetaParentData).offset = Offset(timeX, centerY(time));
+
+    if (deadline != null) {
+      (deadline.parentData! as _MetaParentData).offset = Offset(
+        max(0, size.width - deadline.size.width),
+        centerY(deadline),
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    var child = firstChild;
+    while (child != null) {
+      final data = child.parentData! as _MetaParentData;
+      if (child.size.width > 0 && child.size.height > 0) {
+        context.paintChild(child, data.offset + offset);
+      }
+      child = data.nextSibling;
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _Thumbnails extends StatelessWidget {
@@ -229,11 +334,14 @@ class _Thumbnails extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = min(100.0, (constraints.maxWidth - 8) / 3);
-        final pixels = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
-        const radius = BorderRadius.all(Radius.circular(4));
+        final size = max(0.0, min(105.0, (constraints.maxWidth - 14) / 3));
+        final pixels = max(
+          1,
+          (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        );
+        const radius = BorderRadius.all(Radius.circular(10));
         return Row(
-          spacing: 4,
+          spacing: 7,
           children: [
             for (final image in images.take(3))
               DecoratedBox(
@@ -247,7 +355,7 @@ class _Thumbnails extends StatelessWidget {
                   child: V5SkeletonImage(
                     width: size,
                     height: size,
-                    radius: 4,
+                    radius: 10,
                     fit: BoxFit.cover,
                     image: CoverResizeImage(
                       image,

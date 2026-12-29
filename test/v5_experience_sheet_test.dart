@@ -401,7 +401,7 @@ void main() {
     expect(find.byType(V5NavigationBar), findsOneWidget);
     expect(find.byType(NativeTabBarOverlay), findsNothing);
     expect(find.text('전체'), findsNothing);
-    expect(find.text('학사 · 하우스'), findsNothing);
+    expect(find.text('학사·하우스'), findsNothing);
   });
 
   testWidgets(

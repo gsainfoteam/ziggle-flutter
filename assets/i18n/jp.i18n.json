@@ -60,6 +60,24 @@
     "event": "イベント",
     "general": "一般",
     "deadline": "締切間近",
+    "deadlineClosed": "締切",
+    "categoryTag": {
+      "academic": "学事",
+      "house": "ハウス",
+      "recruit": "募集",
+      "event": "イベント",
+      "general": "一般"
+    },
+    "timeAgo": {
+      "monthsAgo": {
+        "one": "$nか月前",
+        "other": "$nか月前"
+      },
+      "yearsAgo": {
+        "one": "$n年前",
+        "other": "$n年前"
+      }
+    },
     "bookmarks": "ブックマーク",
     "noBookmarks": "ブックマークはありません",
     "bookmarkHint": "お知らせのブックマークボタンを押すと、ここに表示されます",
@@ -96,7 +114,9 @@
       "formatBullet": "箇条書き",
       "formatUnderline": "下線",
       "hideKeyboard": "キーボードを閉じる",
-      "languageToggle": "言語を切り替え"
+      "languageToggle": "言語を切り替え",
+      "scrollCategoriesLeft": "前のカテゴリーを見る",
+      "scrollCategoriesRight": "次のカテゴリーを見る"
     },
     "clear": "クリア",
     "empty": "お知らせはありません",
@@ -120,7 +140,7 @@
       "tryNow": "新しいUIを試す",
       "later": "あとにする",
       "previewAuthor": "インフォチーム",
-      "previewTitle": "2026年春学期 新規メンバー募集のご案内",
+      "previewTitle": "2027春学期インフォチーム新規募集：開発・デザイン・企画（新入生歓迎）",
       "previewBody": "GISTのキャンパスライフをより良くする新しいメンバーを募集しています。"
     },
     "survey": {

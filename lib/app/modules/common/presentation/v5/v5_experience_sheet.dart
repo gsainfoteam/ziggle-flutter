@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_button.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/widgets/ziggle_pressable.dart';
 import 'package:ziggle/app/modules/core/domain/enums/language.dart';
@@ -140,7 +141,7 @@ class _HeroPreview extends StatelessWidget {
             clipBehavior: Clip.hardEdge,
             children: [
               const Positioned(
-                top: 22,
+                top: 8,
                 left: 0,
                 right: 0,
                 child: Center(child: _MiniPhonePreview()),
@@ -184,7 +185,8 @@ class _MiniPhonePreview extends StatelessWidget {
   static const _virtualWidth = (_frameWidth - 2) / _scale;
   static const _virtualHeight = (_frameHeight - 2) / _scale;
   static const _cardWidth = 180.5 / _scale;
-  static const _cardTop = (9.0 - 1.0) / _scale;
+  static const _cardTop = 7.0 / _scale;
+  static const _navBarTop = (140.0 - 1.0) / _scale;
 
   static void _noop() {}
   static void _noopIndex(int _) {}
@@ -201,7 +203,7 @@ class _MiniPhonePreview extends StatelessWidget {
       langs: [lang],
       deadline: now.add(const Duration(days: 3, hours: 12)),
       currentDeadline: now.add(const Duration(days: 3, hours: 12)),
-      createdAt: now.subtract(const Duration(minutes: 12)),
+      createdAt: now.subtract(const Duration(minutes: 10)),
       deletedAt: null,
       tags: const [],
       titles: {lang: prompt.previewTitle},
@@ -210,12 +212,15 @@ class _MiniPhonePreview extends StatelessWidget {
       reactions: [
         NoticeReactionEntity(
           emoji: NoticeReaction.like.emoji,
-          count: 12,
+          count: 42,
           isReacted: true,
         ),
       ],
       author: AuthorEntity(name: prompt.previewAuthor, uuid: ''),
-      images: const [],
+      images: [
+        Assets.images.v5.previewRecruit.provider(),
+        Assets.images.v5.previewSchedule.provider(),
+      ],
       documents: const [],
       isReminded: false,
       isBookmarked: true,
@@ -271,18 +276,21 @@ class _MiniPhonePreview extends StatelessWidget {
                             top: _cardTop,
                             left: (_virtualWidth - _cardWidth) / 2,
                             width: _cardWidth,
-                            child: V5NoticeCard(
-                              notice: primaryNotice,
-                              onOpen: _noop,
-                              onLike: _noop,
-                              onBookmark: _noop,
-                              onShare: _noop,
+                            child: V5Shimmer(
+                              animate: false,
+                              child: V5NoticeCard(
+                                notice: primaryNotice,
+                                onOpen: _noop,
+                                onLike: _noop,
+                                onBookmark: _noop,
+                                onShare: _noop,
+                              ),
                             ),
                           ),
                           Positioned(
                             left: 0,
                             right: 0,
-                            top: 244,
+                            top: _navBarTop,
                             child: V5NavigationBar(
                               selectedIndex: 0,
                               onDestinationSelected: _noopIndex,

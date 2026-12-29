@@ -23,9 +23,17 @@ import 'v5_feed_cubit.dart';
 import 'v5_notice_card.dart';
 
 class V5NoticeList extends StatefulWidget {
-  const V5NoticeList({super.key, required this.tab, this.header});
+  const V5NoticeList({
+    super.key,
+    required this.tab,
+    this.header,
+    this.headerSlivers = const [],
+    this.controller,
+  });
   final V5List tab;
   final Widget? header;
+  final List<Widget> headerSlivers;
+  final ScrollController? controller;
 
   @override
   State<V5NoticeList> createState() => _V5NoticeListState();
@@ -34,9 +42,12 @@ class V5NoticeList extends StatefulWidget {
 class _V5NoticeListState extends State<V5NoticeList> {
   static const _maxEmptyAutoLoads = 5;
 
-  final _controller = ScrollController();
+  ScrollController? _ownedController;
   int _emptyAutoLoads = 0;
   bool _emptyAutoLoadScheduled = false;
+
+  ScrollController get _controller =>
+      widget.controller ?? (_ownedController ??= ScrollController());
 
   @override
   void didUpdateWidget(V5NoticeList oldWidget) {
@@ -44,11 +55,15 @@ class _V5NoticeListState extends State<V5NoticeList> {
     if (oldWidget.tab != widget.tab) {
       _emptyAutoLoads = 0;
     }
+    if (oldWidget.controller == null && widget.controller != null) {
+      _ownedController?.dispose();
+      _ownedController = null;
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ownedController?.dispose();
     super.dispose();
   }
 
@@ -105,6 +120,155 @@ class _V5NoticeListState extends State<V5NoticeList> {
         state.showLoading ||
         state == const NoticeListState.initial() ||
         canAutoLoadEmpty;
+    final hasHeaderSlivers = widget.headerSlivers.isNotEmpty;
+    final listTopPadding = compact ? 8.0 : (hasHeaderSlivers ? 0.0 : 14.0);
+
+    List<Widget> bodySlivers() => [
+      if (widget.header case final header?)
+        SliverToBoxAdapter(child: header),
+      if (state.notices.isEmpty && !failed)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          // The 393 × 852 reference places the icon at y=320.
+          child: Align(
+            alignment: const Alignment(0, -0.32),
+            child: switch (tab) {
+              V5List.bookmarks => _EmptyList(
+                icon: Assets.icons.v5.emptyBookmark.svg(),
+                title: context.t.v5.noBookmarks,
+                hint: context.t.v5.bookmarkHint,
+              ),
+              V5List.written => _EmptyList(
+                icon: Assets.icons.v5.myNotices.svg(
+                  width: 28,
+                  height: 28,
+                  colorFilter: const ColorFilter.mode(
+                    V5.gray400,
+                    BlendMode.srcIn,
+                  ),
+                ),
+                title: context.t.v5.noWrittenNotices,
+                hint: context.t.v5.writtenNoticesHint,
+              ),
+              V5List.feed => Text(
+                context.t.v5.empty,
+                style: V5.label16,
+              ),
+            },
+          ),
+        ),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(16, listTopPadding, 16, 0),
+        sliver: SliverList.separated(
+          itemCount: state.notices.length,
+          separatorBuilder: (_, _) => SizedBox(height: compact ? 12 : 8),
+          itemBuilder: (context, index) {
+            final notice = state.notices[index];
+            return V5NoticeCard(
+              key: ValueKey(notice.id),
+              notice: notice,
+              onOpen: () {
+                AnalyticsRepository.click(
+                  AnalyticsEvent.notice(notice.id, source),
+                );
+                SingleNoticeShellRoute(notice: notice).push(context);
+              },
+              onLike: () {
+                AnalyticsRepository.click(
+                  AnalyticsEvent.noticeReaction(
+                    notice.id,
+                    NoticeReaction.like,
+                    source,
+                  ),
+                );
+                _save(
+                  () => cubit.toggleLike(notice),
+                  haptic: () =>
+                      V5Haptics.fire(!notice.reacted(NoticeReaction.like)),
+                );
+              },
+              onBookmark: () => _save(
+                () => cubit.toggleBookmark(notice),
+                haptic: V5Haptics.bookmark,
+              ),
+              onShare: () {
+                AnalyticsRepository.click(
+                  AnalyticsEvent.noticeShare(notice.id, source),
+                );
+                context.read<ShareCubit>().share(notice);
+              },
+            );
+          },
+        ),
+      ),
+      if (failed)
+        SliverToBoxAdapter(
+          child: TextButton(
+            onPressed: () {
+              _emptyAutoLoads = 0;
+              cubit.retry(tab);
+            },
+            child: Text(context.t.v5.retry),
+          ),
+        ),
+      if (state.isLoading)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: V5LoadingIndicator()),
+          ),
+        ),
+      if (state.notices.isNotEmpty)
+        SliverToBoxAdapter(
+          child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 12),
+        ),
+    ];
+
+    if (hasHeaderSlivers) {
+      return NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0 &&
+              notification.metrics.axis == Axis.vertical &&
+              !loading &&
+              !failed &&
+              notification.metrics.maxScrollExtent == 0 &&
+              state.notices.isNotEmpty) {
+            cubit.load(tab, more: true);
+          }
+          return false;
+        },
+        child: InfiniteScroll(
+          controller: _controller,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          onLoadMore: () {
+            if (!loading && !failed) cubit.load(tab, more: true);
+          },
+          slivers: [
+            ...widget.headerSlivers,
+            V5SliverRefreshControl(
+              onRefresh: () {
+                _emptyAutoLoads = 0;
+                return cubit.load(tab);
+              },
+            ),
+            if (loading)
+              const SliverToBoxAdapter(
+                child: V5FeedSkeleton(
+                  key: ValueKey('skeleton'),
+                  bookmarks: false,
+                  topPadding: 0,
+                  shrinkWrap: true,
+                ),
+              )
+            else
+              ...bodySlivers(),
+          ],
+        ),
+      );
+    }
+
     return AnimatedSwitcher(
       duration: V5SkeletonImage.fadeDuration,
       switchInCurve: Curves.easeOut,
@@ -113,12 +277,15 @@ class _V5NoticeListState extends State<V5NoticeList> {
           ? V5FeedSkeleton(
               key: const ValueKey('skeleton'),
               bookmarks: compact,
+              topPadding: listTopPadding,
             )
           : NotificationListener<ScrollMetricsNotification>(
               key: const ValueKey('content'),
               onNotification: (notification) {
                 // Removing bookmarks can leave a page too short to scroll.
-                if (!failed &&
+                if (notification.depth == 0 &&
+                    notification.metrics.axis == Axis.vertical &&
+                    !failed &&
                     notification.metrics.maxScrollExtent == 0 &&
                     state.notices.isNotEmpty) {
                   cubit.load(tab, more: true);
@@ -140,111 +307,10 @@ class _V5NoticeListState extends State<V5NoticeList> {
                       return cubit.load(tab);
                     },
                   ),
-                  if (widget.header case final header?)
-                    SliverToBoxAdapter(child: header),
-                  if (state.notices.isEmpty && !failed)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      // The 393 × 852 reference places the icon at y=320.
-                      child: Align(
-                        alignment: const Alignment(0, -0.32),
-                        child: switch (tab) {
-                          V5List.bookmarks => _EmptyList(
-                            icon: Assets.icons.v5.emptyBookmark.svg(),
-                            title: context.t.v5.noBookmarks,
-                            hint: context.t.v5.bookmarkHint,
-                          ),
-                          V5List.written => _EmptyList(
-                            icon: Assets.icons.v5.myNotices.svg(
-                              width: 28,
-                              height: 28,
-                              colorFilter: const ColorFilter.mode(
-                                V5.gray400,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            title: context.t.v5.noWrittenNotices,
-                            hint: context.t.v5.writtenNoticesHint,
-                          ),
-                          V5List.feed => Text(
-                            context.t.v5.empty,
-                            style: V5.label16,
-                          ),
-                        },
-                      ),
-                    ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, compact ? 8 : 9, 16, 0),
-              sliver: SliverList.separated(
-                itemCount: state.notices.length,
-                separatorBuilder: (_, _) =>
-                    SizedBox(height: compact ? 12 : 8),
-                itemBuilder: (context, index) {
-                  final notice = state.notices[index];
-                  return V5NoticeCard(
-                    key: ValueKey(notice.id),
-                    notice: notice,
-                    onOpen: () {
-                      AnalyticsRepository.click(
-                        AnalyticsEvent.notice(notice.id, source),
-                      );
-                      SingleNoticeShellRoute(notice: notice).push(context);
-                    },
-                    onLike: () {
-                      AnalyticsRepository.click(
-                        AnalyticsEvent.noticeReaction(
-                          notice.id,
-                          NoticeReaction.like,
-                          source,
-                        ),
-                      );
-                      _save(
-                        () => cubit.toggleLike(notice),
-                        haptic: () => V5Haptics.fire(
-                          !notice.reacted(NoticeReaction.like),
-                        ),
-                      );
-                    },
-                    onBookmark: () => _save(
-                      () => cubit.toggleBookmark(notice),
-                      haptic: V5Haptics.bookmark,
-                    ),
-                    onShare: () {
-                      AnalyticsRepository.click(
-                        AnalyticsEvent.noticeShare(notice.id, source),
-                      );
-                      context.read<ShareCubit>().share(notice);
-                    },
-                  );
-                },
+                  ...bodySlivers(),
+                ],
               ),
             ),
-            if (failed)
-              SliverToBoxAdapter(
-                child: TextButton(
-                  onPressed: () {
-                    _emptyAutoLoads = 0;
-                    cubit.retry(tab);
-                  },
-                  child: Text(context.t.v5.retry),
-                ),
-              ),
-            if (state.isLoading)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: V5LoadingIndicator()),
-                ),
-              ),
-            if (state.notices.isNotEmpty)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: MediaQuery.paddingOf(context).bottom + 12,
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

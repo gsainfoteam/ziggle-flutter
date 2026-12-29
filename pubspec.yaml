@@ -1,7 +1,7 @@
 name: ziggle
 description: ziggle
 publish_to: "none"
-version: 4.6.0
+version: 4.6.1
 
 environment:
   sdk: ^3.14.0
@@ -107,6 +107,7 @@ flutter:
     - assets/icons/
     - assets/icons/v5/
     - assets/images/
+    - assets/images/v5/
     - assets/images/v5/promo/
     - assets/images/v5_survey/
     - assets/fonts/TossFace/LICENSE

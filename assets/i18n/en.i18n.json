@@ -60,6 +60,24 @@
     "event": "Events",
     "general": "General",
     "deadline": "Closing soon",
+    "deadlineClosed": "Closed",
+    "categoryTag": {
+      "academic": "Academic",
+      "house": "House",
+      "recruit": "Recruit",
+      "event": "Event",
+      "general": "General"
+    },
+    "timeAgo": {
+      "monthsAgo": {
+        "one": "$n month ago",
+        "other": "$n months ago"
+      },
+      "yearsAgo": {
+        "one": "$n year ago",
+        "other": "$n years ago"
+      }
+    },
     "bookmarks": "Bookmarks",
     "noBookmarks": "No bookmarks yet",
     "bookmarkHint": "Tap the bookmark button on a notice to save it here.",
@@ -96,7 +114,9 @@
       "formatBullet": "Bulleted list",
       "formatUnderline": "Underline",
       "hideKeyboard": "Hide keyboard",
-      "languageToggle": "Switch language"
+      "languageToggle": "Switch language",
+      "scrollCategoriesLeft": "Scroll categories left",
+      "scrollCategoriesRight": "Scroll categories right"
     },
     "clear": "Clear",
     "empty": "No notices yet",
@@ -120,7 +140,7 @@
       "tryNow": "Try the new UI",
       "later": "Maybe later",
       "previewAuthor": "Infoteam",
-      "previewTitle": "2026 Spring New Member Recruitment",
+      "previewTitle": "2027 Spring Infoteam Recruitment: Dev, Design & PM",
       "previewBody": "We are looking for new members to build a better campus experience at GIST."
     },
     "survey": {

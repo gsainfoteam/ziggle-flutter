@@ -64,33 +64,50 @@ class _V5DeadlineChipState extends State<V5DeadlineChip> {
   Widget build(BuildContext context) {
     final remaining = widget.deadline.difference(_now());
     final days = remaining.inDays;
-    final urgent = !remaining.isNegative && days <= 3;
-    final label = remaining.isNegative
-        ? context.t.notice.dDay.overdue
+    final state = remaining.isNegative
+        ? _DeadlineState.closed
         : days == 0
-        ? 'D-Day'
-        : 'D - $days';
+        ? _DeadlineState.today
+        : _DeadlineState.remaining;
+    final label = switch (state) {
+      _DeadlineState.remaining => 'D - $days',
+      _DeadlineState.today => 'D-Day',
+      _DeadlineState.closed => context.t.v5.deadlineClosed,
+    };
+    final style = switch (state) {
+      _DeadlineState.remaining => const TextStyle(
+        color: V5.orange500,
+        fontFamily: FontFamily.bithumbGothic,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+      _DeadlineState.today => V5.chip12.copyWith(
+        color: V5.orange500,
+        letterSpacing: 0,
+      ),
+      _DeadlineState.closed => V5.chip12.copyWith(
+        color: V5.gray600,
+        letterSpacing: 0,
+      ),
+    };
     return Container(
       width: 55,
       height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(5),
-        color: urgent ? V5.orange50 : null,
-        border: urgent ? null : Border.all(color: V5.gray200),
+        color: state == _DeadlineState.closed ? V5.white : V5.orange50,
+        border: state == _DeadlineState.closed
+            ? Border.all(color: V5.gray200)
+            : null,
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: urgent ? V5.orange500 : V5.gray600,
-            fontFamily: FontFamily.bithumbGothic,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-          ),
-        ),
+        child: Text(label, style: style),
       ),
     );
   }
 }
+
+enum _DeadlineState { remaining, today, closed }
