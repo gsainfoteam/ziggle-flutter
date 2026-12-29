@@ -55,11 +55,29 @@
     "reportNotice": "공지 신고",
     "useV5": "새 UI 사용",
     "all": "전체",
-    "academic": "학사 · 하우스",
+    "academic": "학사·하우스",
     "recruit": "모집",
     "event": "행사",
     "general": "일반",
     "deadline": "마감임박",
+    "deadlineClosed": "마감",
+    "categoryTag": {
+      "academic": "학사",
+      "house": "하우스",
+      "recruit": "모집",
+      "event": "행사",
+      "general": "일반"
+    },
+    "timeAgo": {
+      "monthsAgo": {
+        "one": "$n달 전",
+        "other": "$n달 전"
+      },
+      "yearsAgo": {
+        "one": "$n년 전",
+        "other": "$n년 전"
+      }
+    },
     "bookmarks": "북마크",
     "noBookmarks": "북마크한 공지가 없어요",
     "bookmarkHint": "공지 카드의 북마크 버튼을 누르면 여기에 모여요",
@@ -96,7 +114,9 @@
       "formatBullet": "글머리 기호 목록",
       "formatUnderline": "밑줄",
       "hideKeyboard": "키보드 숨기기",
-      "languageToggle": "언어 전환"
+      "languageToggle": "언어 전환",
+      "scrollCategoriesLeft": "이전 카테고리 보기",
+      "scrollCategoriesRight": "다음 카테고리 보기"
     },
     "clear": "지우기",
     "empty": "공지가 없어요",
@@ -120,7 +140,7 @@
       "tryNow": "새 UI 사용해 보기",
       "later": "다음에 할게요",
       "previewAuthor": "인포팀",
-      "previewTitle": "2026 봄학기 신규 부원 모집 안내",
+      "previewTitle": "2027 봄학기 인포팀 신규 부원 모집: 개발·디자인·기획 전 분야 (신입생 지원 가능)",
       "previewBody": "지스트 학생들의 더 나은 캠퍼스 생활을 함께 만들어 갈 부원을 모집합니다."
     },
     "survey": {
