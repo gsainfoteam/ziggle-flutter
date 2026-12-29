@@ -23,9 +23,11 @@ class V5PreviewPage extends StatelessWidget {
   NoticeEntity _preview(BuildContext context) {
     final draft = context.read<NoticeWriteBloc>().state.draft;
     if (!editing) {
+      final user = UserBloc.userOrNull(context)!;
       return NoticeEntity.fromDraft(
         draft: draft,
-        user: UserBloc.userOrNull(context)!,
+        user: user,
+        authorUuid: user.uuid,
       );
     }
     final notice = context.read<NoticeBloc>().state.entity!;

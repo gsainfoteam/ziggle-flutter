@@ -38,6 +38,7 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/notice_list_bloc.da
 import 'package:ziggle/app/modules/notices/presentation/bloc/notice_write_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_author_menu.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_category_tag.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_deadline_chip.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
@@ -93,12 +94,13 @@ class _FakeNoticeRepo extends Fake
 }
 
 class _StubUserBloc extends UserBloc {
-  _StubUserBloc() : super(_FakeUserRepo(), sl()) {
+  _StubUserBloc({String uuid = 'user-1', String name = '지글학생'})
+    : super(_FakeUserRepo(), sl()) {
     emit(
       UserState.done(
         UserEntity(
-          uuid: 'user-1',
-          name: '지글학생',
+          uuid: uuid,
+          name: name,
           email: 'student@gist.ac.kr',
           studentId: '20260000',
           consent: DateTime(2026),
@@ -577,6 +579,128 @@ void main() {
       expect(editSpans[2].text, '2주 전');
       expect(editSpans[2].style?.fontWeight, FontWeight.w700);
       expect(editSpans[2].style?.color, V5.gray900);
+    });
+
+    testWidgets('House Union new draft preview shows House tag in detail and card without author menu, regular account keeps selected tag, and fromDraft default keeps empty uuid', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final houseUuid = ApiChannel.byMode().houseUnionAuthorId;
+      const draft = NoticeWriteDraftEntity(
+        titles: {Language.ko: '신규 하우스 모집 공지'},
+        bodies: {Language.ko: '본문 내용'},
+        type: NoticeType.recruit,
+      );
+
+      // Default NoticeEntity.fromDraft preserves empty uuid for legacy UI.
+      final legacyDraftEntity = NoticeEntity.fromDraft(
+        draft: draft,
+        user: UserEntity(
+          uuid: houseUuid,
+          name: '하우스연합회',
+          email: 'house@gist.ac.kr',
+          studentId: null,
+          consent: DateTime(2026),
+        ),
+      );
+      expect(legacyDraftEntity.author.uuid, isEmpty);
+
+      // 1. House Union account -> detail & card preview show '하우스' and no V5AuthorMenu.
+      final repo = _FakeNoticeRepo();
+      final houseUserBloc = _StubUserBloc(uuid: houseUuid, name: '하우스연합회');
+      addTearDown(() => unawaited(houseUserBloc.close()));
+      final writeBloc = NoticeWriteBloc(repo, repo)
+        ..add(const NoticeWriteEvent.replaceDraft(draft));
+      addTearDown(() => unawaited(writeBloc.close()));
+      await tester.pump();
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const RouteEntrance(
+            animation: AlwaysStoppedAnimation(0.0),
+            child: V5PreviewPage(editing: false),
+          ),
+          providers: [
+            BlocProvider<UserBloc>.value(value: houseUserBloc),
+            BlocProvider<NoticeWriteBloc>.value(value: writeBloc),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<CopyLinkCubit>(create: (_) => CopyLinkCubit(repo)),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      final detailTag = tester.widget<V5CategoryTag>(
+        find.byType(V5CategoryTag),
+      );
+      expect(detailTag.category, V5NoticeCategory.house);
+      expect(find.text('하우스'), findsOneWidget);
+      expect(find.text('모집'), findsNothing);
+      expect(find.byType(V5AuthorMenu), findsNothing);
+
+      // Open feed card preview sheet -> card also shows '하우스'.
+      await tester.tap(find.text('피드 카드'));
+      await tester.pumpAndSettle();
+      final cardTag = tester.widget<V5CategoryTag>(
+        find.descendant(
+          of: find.byType(V5NoticeCard),
+          matching: find.byType(V5CategoryTag),
+        ),
+      );
+      expect(cardTag.category, V5NoticeCategory.house);
+      expect(
+        find.descendant(
+          of: find.byType(V5NoticeCard),
+          matching: find.text('하우스'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('닫기'));
+      await tester.pumpAndSettle();
+
+      // 2. Regular account -> detail & card preview show selected category ('모집') and no V5AuthorMenu.
+      final regularUserBloc = _StubUserBloc(uuid: 'user-regular', name: '일반작성자');
+      addTearDown(() => unawaited(regularUserBloc.close()));
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('regular-preview'),
+          child: _wrapApp(
+            const RouteEntrance(
+              animation: AlwaysStoppedAnimation(0.0),
+              child: V5PreviewPage(editing: false),
+            ),
+            providers: [
+              BlocProvider<UserBloc>.value(value: regularUserBloc),
+              BlocProvider<NoticeWriteBloc>.value(value: writeBloc),
+              BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+              BlocProvider<CopyLinkCubit>(create: (_) => CopyLinkCubit(repo)),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final regularDetailTag = tester.widget<V5CategoryTag>(
+        find.byType(V5CategoryTag),
+      );
+      expect(regularDetailTag.category, V5NoticeCategory.recruit);
+      expect(find.text('모집'), findsOneWidget);
+      expect(find.text('하우스'), findsNothing);
+      expect(find.byType(V5AuthorMenu), findsNothing);
+
+      await tester.tap(find.text('피드 카드'));
+      await tester.pumpAndSettle();
+      final regularCardTag = tester.widget<V5CategoryTag>(
+        find.descendant(
+          of: find.byType(V5NoticeCard),
+          matching: find.byType(V5CategoryTag),
+        ),
+      );
+      expect(regularCardTag.category, V5NoticeCategory.recruit);
+      await tester.tap(find.text('닫기'));
+      await tester.pumpAndSettle();
     });
   });
 
