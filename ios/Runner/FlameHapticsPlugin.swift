@@ -92,10 +92,20 @@ final class FlameHapticsPlugin: NSObject {
     for pattern in patterns {
       players.append(try engine.makePlayer(with: pattern))
     }
-    for player in players {
-      try player.start(atTime: CHHapticTimeImmediate)
+    var started: [CHHapticPatternPlayer] = []
+    started.reserveCapacity(players.count)
+    do {
+      for player in players {
+        try player.start(atTime: CHHapticTimeImmediate)
+        started.append(player)
+      }
+    } catch {
+      for player in started {
+        try? player.cancel()
+      }
+      throw error
     }
-    activePlayers = players
+    activePlayers = started
   }
 
   private func ensureEngineStarted() throws -> CHHapticEngine {

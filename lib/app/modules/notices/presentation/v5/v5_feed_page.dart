@@ -70,8 +70,7 @@ class _V5FeedPageState extends State<V5FeedPage>
   final _visibleHeaderHeight = ValueNotifier<double>(_topBarHeight + 58.0);
   final _chipBarKey = GlobalKey<_CategoryChipBarState>();
   double _lastShrinkOffset = 0.0;
-  double _pendingHeaderHeight = _topBarHeight + 58.0;
-  bool _headerSyncScheduled = false;
+  bool _borderSyncScheduled = false;
 
   @override
   void initState() {
@@ -91,23 +90,21 @@ class _V5FeedPageState extends State<V5FeedPage>
 
   void _onTopBarShrinkChanged(double shrinkOffset, double chipsHeaderHeight) {
     _lastShrinkOffset = shrinkOffset;
-    _pendingHeaderHeight =
+    final nextHeaderHeight =
         (_topBarHeight - shrinkOffset).clamp(0.0, _topBarHeight) +
         chipsHeaderHeight;
-    final show = _currentScrollOffset() > _lastShrinkOffset + 0.5;
-    if (_headerBorder.value == show &&
-        (_visibleHeaderHeight.value - _pendingHeaderHeight).abs() <= 0.5) {
-      return;
+    // Publish the current frame's header inset immediately so post-frame
+    // banner visibility checks registered earlier by scroll listeners read
+    // this frame's inset rather than the previous frame's.
+    if ((_visibleHeaderHeight.value - nextHeaderHeight).abs() > 0.5) {
+      _visibleHeaderHeight.value = nextHeaderHeight;
     }
-    if (_headerSyncScheduled) return;
-    _headerSyncScheduled = true;
+    final show = _currentScrollOffset() > _lastShrinkOffset + 0.5;
+    if (_headerBorder.value == show || _borderSyncScheduled) return;
+    _borderSyncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _headerSyncScheduled = false;
-      if (!mounted) return;
-      _syncHeaderBorder();
-      if ((_visibleHeaderHeight.value - _pendingHeaderHeight).abs() > 0.5) {
-        _visibleHeaderHeight.value = _pendingHeaderHeight;
-      }
+      _borderSyncScheduled = false;
+      if (mounted) _syncHeaderBorder();
     });
   }
 
