@@ -257,6 +257,7 @@ class _V5DetailContentState extends State<V5DetailContent> {
     final langs = widget.preview ? notice.contents.keys : notice.langs;
     final bilingual =
         langs.contains(Language.en) && langs.contains(Language.ko);
+    final summary = widget.preview ? null : notice.summary?.trim();
     return ScrollConfiguration(
       behavior: const PlatformViewStretchScrollBehavior(),
       child: NestedScrollView(
@@ -403,6 +404,8 @@ class _V5DetailContentState extends State<V5DetailContent> {
                   ),
                 ),
               ),
+            if (summary != null && summary.isNotEmpty)
+              _section(_V5DetailSummary(summary: summary)),
             if (images.isNotEmpty)
               SliverPadding(
                 padding: const EdgeInsets.symmetric(
@@ -794,6 +797,48 @@ class _V5DetailAttachments extends StatelessWidget {
               ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _V5DetailSummary extends StatelessWidget {
+  const _V5DetailSummary({required this.summary});
+
+  final String summary;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: V5.gray50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: V5.gray200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Row(
+              spacing: 6,
+              children: [
+                Assets.icons.v5.stars.svg(width: 18, height: 18),
+                Flexible(
+                  child: Text(
+                    context.t.notice.detail.summary,
+                    style: V5.label14Bold.copyWith(color: V5.orange500),
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              summary,
+              style: V5.body15.copyWith(color: V5.gray900),
+            ),
+          ],
+        ),
       ),
     );
   }

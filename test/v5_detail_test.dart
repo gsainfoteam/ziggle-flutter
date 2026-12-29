@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:dio/dio.dart';
@@ -35,6 +36,7 @@ import 'package:ziggle/app/modules/notices/presentation/bloc/notice_bloc.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/copy_link_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/cubit/share_cubit.dart';
 import 'package:ziggle/app/modules/notices/presentation/pages/detail_page.dart';
+import 'package:ziggle/app/modules/notices/presentation/v5/v5_category_tag.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_actions.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_detail_page.dart';
 import 'package:ziggle/app/modules/notices/presentation/v5/v5_feed_cubit.dart';
@@ -1122,5 +1124,309 @@ void main() {
         expect((await locale.build()).v5.linkOpenFailed, isNotEmpty);
       }
     });
+  });
+
+  group('V5DetailContent AI summary', () {
+    // 1x1 transparent PNG bytes for offline photo rendering.
+    final transparentPng = Uint8List.fromList(const [
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+      0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+      0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ]);
+
+    NoticeEntity buildNotice({
+      String? summary,
+      List<ImageProvider> images = const [],
+      List<Language> langs = const [Language.ko],
+    }) => NoticeEntity(
+      id: 42,
+      views: 1,
+      langs: langs,
+      deadline: null,
+      currentDeadline: null,
+      createdAt: DateTime(2026, 3, 10, 14, 20),
+      deletedAt: null,
+      tags: const ['수강신청'],
+      titles: const {Language.ko: '공지 제목'},
+      contents: const {Language.ko: '<p>본문 내용</p>'},
+      additionalContents: const [],
+      reactions: const [],
+      author: const AuthorModel(name: '인포팀', uuid: 'author'),
+      images: images,
+      documents: const [],
+      isReminded: false,
+      isBookmarked: false,
+      publishedAt: DateTime(2026, 3, 10, 14, 20),
+      group: null,
+      category: NoticeCategory.academic,
+      crawledUrl: null,
+      summary: summary,
+    );
+
+    Future<void> pumpDetail(
+      WidgetTester tester,
+      NoticeEntity item, {
+      bool preview = false,
+      Size size = const Size(393, 852),
+      double textScale = 1.0,
+      Key? key,
+    }) async {
+      await tester.binding.setSurfaceSize(size);
+      repo.notice = item;
+      final bloc = NoticeBloc(repo, sl(), initial: item);
+      addTearDown(() => unawaited(bloc.close()));
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: key,
+          child: TranslationProvider(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<UserBloc>(create: (_) => _User('reader')),
+                BlocProvider<NoticeBloc>.value(value: bloc),
+                BlocProvider(create: (_) => ShareCubit(repo)),
+                BlocProvider(create: (_) => CopyLinkCubit(repo)),
+              ],
+              child: MaterialApp(
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: RouteEntrance(
+                    animation: const AlwaysStoppedAnimation(0.0),
+                    child: V5DetailContent(
+                      notice: item,
+                      preview: preview,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets(
+      'shows styled AI summary below tags/toggle and above photos, and above body when there are no photos',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // 1) With photos and bilingual toggle: tags -> toggle -> summary -> photo.
+        final withPhoto = buildNotice(
+          summary: '  수강신청 정정 기간 안내 요약입니다.  ',
+          images: [MemoryImage(transparentPng)],
+          langs: const [Language.ko, Language.en],
+        );
+        await pumpDetail(tester, withPhoto, key: const ValueKey('with-photo'));
+
+        final headerFinder = find.text('AI 요약');
+        final bodySummaryFinder = find.text('수강신청 정정 기간 안내 요약입니다.');
+        expect(headerFinder, findsOneWidget);
+        expect(bodySummaryFinder, findsOneWidget);
+
+        // Verify card styling tokens (gray50 bg, gray200 border, r10, padding 16x14).
+        final summaryBox = tester.widget<DecoratedBox>(
+          find.ancestor(
+            of: headerFinder,
+            matching: find.byType(DecoratedBox),
+          ).first,
+        );
+        final decoration = summaryBox.decoration as BoxDecoration;
+        expect(decoration.color, V5.gray50);
+        expect(decoration.border, Border.all(color: V5.gray200));
+        expect(decoration.borderRadius, BorderRadius.circular(10));
+
+        final summaryPadding = tester.widget<Padding>(
+          find.ancestor(
+            of: headerFinder,
+            matching: find.byType(Padding),
+          ).first,
+        );
+        expect(
+          summaryPadding.padding,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        );
+
+        final headerText = tester.widget<Text>(headerFinder);
+        expect(headerText.style?.fontWeight, FontWeight.w700);
+        expect(headerText.style?.fontSize, 14);
+        expect(headerText.style?.color, V5.orange500);
+
+        final summaryText = tester.widget<Text>(bodySummaryFinder);
+        expect(summaryText.style?.fontSize, 15);
+        expect(summaryText.style?.color, V5.gray900);
+        expect(summaryText.maxLines, isNull);
+
+        // Position: below tags & LanguageToggle, above photo.
+        final tagBottom = tester.getBottomLeft(find.byType(V5CategoryTag)).dy;
+        final toggleBottom = tester.getBottomLeft(find.byType(LanguageToggle)).dy;
+        final summaryTop = tester.getTopLeft(find.byWidget(summaryBox)).dy;
+        final summaryBottom = tester.getBottomLeft(find.byWidget(summaryBox)).dy;
+        final photoTop = tester.getTopLeft(find.byType(Image).first).dy;
+        expect(summaryTop, greaterThan(tagBottom));
+        expect(summaryTop, greaterThan(toggleBottom));
+        expect(summaryBottom, lessThan(photoTop));
+
+        // 2) Without photos: tags -> summary -> NoticeBody.
+        final withoutPhoto = buildNotice(summary: '사진 없는 공지 요약입니다.');
+        await pumpDetail(
+          tester,
+          withoutPhoto,
+          key: const ValueKey('without-photo'),
+        );
+        expect(find.text('AI 요약'), findsOneWidget);
+        expect(find.text('사진 없는 공지 요약입니다.'), findsOneWidget);
+        final tagBottomNoPhoto =
+            tester.getBottomLeft(find.byType(V5CategoryTag)).dy;
+        final summaryCardNoPhoto = find.ancestor(
+          of: find.text('AI 요약'),
+          matching: find.byType(DecoratedBox),
+        ).first;
+        final bodyTop = tester.getTopLeft(find.byType(NoticeBody)).dy;
+        expect(
+          tester.getTopLeft(summaryCardNoPhoto).dy,
+          greaterThan(tagBottomNoPhoto),
+        );
+        expect(
+          tester.getBottomLeft(summaryCardNoPhoto).dy,
+          lessThan(bodyTop),
+        );
+      },
+    );
+
+    testWidgets(
+      'hides AI summary without leaving extra gap when null, empty, whitespace-only, or in preview mode',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // Baseline: null summary.
+        await pumpDetail(
+          tester,
+          buildNotice(summary: null),
+          key: const ValueKey('null-summary'),
+        );
+        expect(find.text('AI 요약'), findsNothing);
+        final baselineBodyTop = tester.getTopLeft(find.byType(NoticeBody)).dy;
+
+        // Empty string.
+        await pumpDetail(
+          tester,
+          buildNotice(summary: ''),
+          key: const ValueKey('empty-summary'),
+        );
+        expect(find.text('AI 요약'), findsNothing);
+        expect(tester.getTopLeft(find.byType(NoticeBody)).dy, baselineBodyTop);
+
+        // Whitespace-only.
+        await pumpDetail(
+          tester,
+          buildNotice(summary: '   \n\t  '),
+          key: const ValueKey('blank-summary'),
+        );
+        expect(find.text('AI 요약'), findsNothing);
+        expect(tester.getTopLeft(find.byType(NoticeBody)).dy, baselineBodyTop);
+
+        // Preview mode hides non-empty summary as well.
+        await pumpDetail(
+          tester,
+          buildNotice(summary: '게시된 공지의 기존 요약'),
+          preview: true,
+          key: const ValueKey('preview-summary'),
+        );
+        expect(find.text('AI 요약'), findsNothing);
+        expect(find.text('게시된 공지의 기존 요약'), findsNothing);
+        expect(tester.getTopLeft(find.byType(NoticeBody)).dy, baselineBodyTop);
+      },
+    );
+
+    testWidgets(
+      'keeps Korean AI summary visible while loading and after switching to English',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final completer = Completer<NoticeEntity>();
+        repo.pendingTranslate = completer;
+        final item = buildNotice(
+          summary: '한국어 AI 요약은 언어 전환 후에도 유지됩니다.',
+          langs: const [Language.ko, Language.en],
+        );
+        await pumpDetail(tester, item, key: const ValueKey('lang-summary'));
+
+        expect(find.text('AI 요약'), findsOneWidget);
+        expect(find.text('한국어 AI 요약은 언어 전환 후에도 유지됩니다.'), findsOneWidget);
+
+        // Switch to English -> still visible while loading.
+        await tester.tap(find.byType(LanguageToggle));
+        await tester.pump();
+        expect(find.text('AI 요약'), findsOneWidget);
+        expect(find.text('한국어 AI 요약은 언어 전환 후에도 유지됩니다.'), findsOneWidget);
+
+        // Complete English response (even with null summary) -> summary stays visible.
+        completer.complete(
+          NoticeEntity(
+            id: item.id,
+            views: item.views,
+            langs: item.langs,
+            deadline: item.deadline,
+            currentDeadline: item.currentDeadline,
+            createdAt: item.createdAt,
+            deletedAt: item.deletedAt,
+            tags: item.tags,
+            titles: const {Language.en: 'English title'},
+            contents: const {Language.en: '<p>English body</p>'},
+            additionalContents: const [],
+            reactions: const [],
+            author: item.author,
+            images: const [],
+            documents: const [],
+            isReminded: false,
+            isBookmarked: false,
+            publishedAt: item.publishedAt,
+            group: null,
+            category: item.category,
+            crawledUrl: null,
+            summary: null,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('English title'), findsOneWidget);
+        expect(find.text('AI 요약'), findsOneWidget);
+        expect(find.text('한국어 AI 요약은 언어 전환 후에도 유지됩니다.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'displays 500-character AI summary without overflow at 320px width and 2.0x text scale',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        addTearDown(
+          () async => tester.runAsync(() => LocaleSettings.setLocale(AppLocale.ko)),
+        );
+
+        final longSummary = '가나다라마바사아자차' * 50; // 500 characters
+        expect(longSummary.length, 500);
+
+        for (final locale in [AppLocale.ko, AppLocale.ru]) {
+          await tester.runAsync(() => LocaleSettings.setLocale(locale));
+          await pumpDetail(
+            tester,
+            buildNotice(summary: longSummary),
+            size: const Size(320, 568),
+            textScale: 2.0,
+            key: ValueKey('long-summary-${locale.languageCode}'),
+          );
+          expect(tester.takeException(), isNull);
+          final text = tester.widget<Text>(find.text(longSummary));
+          expect(text.maxLines, isNull);
+        }
+      },
+    );
   });
 }
