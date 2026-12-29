@@ -681,18 +681,56 @@ void main() {
           );
       expect(hasHairline(), isFalse);
 
-      // Scroll down -> top bar scrolls offscreen, chips pin at top with hairline.
+      // Scroll down -> top bar collapses (excluded from semantics & hit-test),
+      // chips pin at top with hairline.
       final feed = find.byType(CustomScrollView);
-      await tester.drag(feed, const Offset(0, -300));
+      await tester.drag(feed, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('zgl'), findsNothing);
+      expect(
+        find.byTooltip('공지 검색').hitTestable(),
+        findsNothing,
+      );
+      expect(tester.getTopLeft(chipBar).dy, closeTo(4, 1));
+      expect(hasHairline(), isTrue);
+
+      // Scroll slightly UP mid-feed (partial reveal) -> release snaps to fully
+      // open, and hairline stays visible mid-feed.
+      final partialUp = await tester.startGesture(const Offset(200, 300));
+      await partialUp.moveBy(const Offset(0, 20));
+      await partialUp.moveBy(const Offset(0, 30));
+      await tester.pump();
+      expect(tester.getTopLeft(chipBar).dy, inExclusiveRange(4, 54));
+      await partialUp.up();
+      // Right after releasing (mid-snap, top bar still partially revealed),
+      // the search button is hit-testable.
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(tester.getTopLeft(chipBar).dy, inExclusiveRange(4, 54));
+      expect(find.byTooltip('공지 검색').hitTestable(), findsOneWidget);
+      await tester.pumpAndSettle();
+      // Snapped to fully open mid-feed (top bar height 50 + chipBar top pad 4 = 54)
+      // while hairline remains visible because cards are still under header.
+      expect(find.bySemanticsLabel('zgl'), findsOneWidget);
+      expect(tester.getTopLeft(chipBar).dy, closeTo(54, 1));
+      expect(hasHairline(), isTrue);
+
+      // Partial downward drag -> release snaps back to hidden.
+      final partialDown = await tester.startGesture(const Offset(200, 300));
+      await partialDown.moveBy(const Offset(0, -20));
+      await partialDown.moveBy(const Offset(0, -25));
+      await tester.pump();
+      expect(tester.getTopLeft(chipBar).dy, inExclusiveRange(4, 54));
+      await partialDown.up();
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('zgl'), findsNothing);
       expect(tester.getTopLeft(chipBar).dy, closeTo(4, 1));
       expect(hasHairline(), isTrue);
 
       // Scroll back to top -> top bar returns, hairline disappears.
-      await tester.drag(feed, const Offset(0, 400));
+      await tester.drag(feed, const Offset(0, 600));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('zgl'), findsOneWidget);
+      expect(tester.getTopLeft(chipBar).dy, closeTo(54, 1));
       expect(hasHairline(), isFalse);
 
       // Pull-to-refresh triggers reload.

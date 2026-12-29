@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
@@ -60,32 +61,62 @@ class V5FeedPage extends StatefulWidget {
   State<V5FeedPage> createState() => _V5FeedPageState();
 }
 
-class _V5FeedPageState extends State<V5FeedPage> {
+class _V5FeedPageState extends State<V5FeedPage>
+    with TickerProviderStateMixin {
   static const _topBarHeight = 50.0;
 
   final _feedController = ScrollController();
-  final _pinnedBorder = ValueNotifier<bool>(false);
+  final _headerBorder = ValueNotifier<bool>(false);
+  final _visibleHeaderHeight = ValueNotifier<double>(_topBarHeight + 58.0);
   final _chipBarKey = GlobalKey<_CategoryChipBarState>();
+  double _lastShrinkOffset = 0.0;
+  double _pendingHeaderHeight = _topBarHeight + 58.0;
+  bool _headerSyncScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    _feedController.addListener(_syncPinnedBorder);
+    _feedController.addListener(_syncHeaderBorder);
   }
 
-  void _syncPinnedBorder() {
-    final pinned =
-        _feedController.hasClients && _feedController.offset >= _topBarHeight;
-    if (_pinnedBorder.value != pinned) {
-      _pinnedBorder.value = pinned;
+  double _currentScrollOffset() =>
+      _feedController.hasClients ? _feedController.offset : 0.0;
+
+  void _syncHeaderBorder() {
+    final show = _currentScrollOffset() > _lastShrinkOffset + 0.5;
+    if (_headerBorder.value != show) {
+      _headerBorder.value = show;
     }
+  }
+
+  void _onTopBarShrinkChanged(double shrinkOffset, double chipsHeaderHeight) {
+    _lastShrinkOffset = shrinkOffset;
+    _pendingHeaderHeight =
+        (_topBarHeight - shrinkOffset).clamp(0.0, _topBarHeight) +
+        chipsHeaderHeight;
+    final show = _currentScrollOffset() > _lastShrinkOffset + 0.5;
+    if (_headerBorder.value == show &&
+        (_visibleHeaderHeight.value - _pendingHeaderHeight).abs() <= 0.5) {
+      return;
+    }
+    if (_headerSyncScheduled) return;
+    _headerSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _headerSyncScheduled = false;
+      if (!mounted) return;
+      _syncHeaderBorder();
+      if ((_visibleHeaderHeight.value - _pendingHeaderHeight).abs() > 0.5) {
+        _visibleHeaderHeight.value = _pendingHeaderHeight;
+      }
+    });
   }
 
   @override
   void dispose() {
-    _feedController.removeListener(_syncPinnedBorder);
+    _feedController.removeListener(_syncHeaderBorder);
     _feedController.dispose();
-    _pinnedBorder.dispose();
+    _headerBorder.dispose();
+    _visibleHeaderHeight.dispose();
     super.dispose();
   }
 
@@ -111,7 +142,36 @@ class _V5FeedPageState extends State<V5FeedPage> {
     ).scale(18.0).ceilToDouble();
     final chipHeight = max(36.0, scaledTextHeight + 18.0);
     final bandHeight = max(44.0, chipHeight + 8.0);
-    final headerHeight = bandHeight + 14.0;
+    final chipsHeaderHeight = bandHeight + 14.0;
+
+    final topBar = SizedBox(
+      height: _topBarHeight,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 8),
+        child: Row(
+          children: [
+            Assets.icons.v5.logo.svg(),
+            const SizedBox(width: 8),
+            Assets.icons.v5.zgl.svg(semanticsLabel: 'zgl'),
+            const Spacer(),
+            IconButton(
+              tooltip: labels.search,
+              constraints: const BoxConstraints.tightFor(
+                width: 50,
+                height: 50,
+              ),
+              icon: Assets.icons.v5.search.svg(),
+              onPressed: () {
+                AnalyticsRepository.click(
+                  const AnalyticsEvent.search(PageSource.feed),
+                );
+                const SearchRoute().push(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
 
     return ColoredBox(
       color: V5.gray50,
@@ -127,41 +187,23 @@ class _V5FeedPageState extends State<V5FeedPage> {
             tab: V5List.feed,
             controller: _feedController,
             headerSlivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 50,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 16, right: 8),
-                    child: Row(
-                      children: [
-                        Assets.icons.v5.logo.svg(),
-                        const SizedBox(width: 8),
-                        Assets.icons.v5.zgl.svg(semanticsLabel: 'zgl'),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: labels.search,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 50,
-                            height: 50,
-                          ),
-                          icon: Assets.icons.v5.search.svg(),
-                          onPressed: () {
-                            AnalyticsRepository.click(
-                              const AnalyticsEvent.search(PageSource.feed),
-                            );
-                            const SearchRoute().push(context);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+              SliverPersistentHeader(
+                floating: true,
+                delegate: _FloatingTopBarDelegate(
+                  height: _topBarHeight,
+                  vsync: this,
+                  onShrinkChanged: (shrinkOffset) =>
+                      _onTopBarShrinkChanged(shrinkOffset, chipsHeaderHeight),
+                  child: topBar,
                 ),
               ),
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _CategoryHeaderDelegate(
-                  height: headerHeight,
-                  showBorder: _pinnedBorder,
+                  height: chipsHeaderHeight,
+                  showBorder: _headerBorder,
+                  hasScrolledUnder: () =>
+                      _currentScrollOffset() > _lastShrinkOffset + 0.5,
                   child: _CategoryChipBar(
                     key: _chipBarKey,
                     category: category,
@@ -173,7 +215,9 @@ class _V5FeedPageState extends State<V5FeedPage> {
               ),
             ],
             header: category == NoticeType.all
-                ? V5SurveyBannerSlot(occludedTop: headerHeight)
+                ? V5SurveyBannerSlot(
+                    occludedTopListenable: _visibleHeaderHeight,
+                  )
                 : null,
           ),
         ),
@@ -182,15 +226,78 @@ class _V5FeedPageState extends State<V5FeedPage> {
   }
 }
 
+class _FloatingTopBarDelegate extends SliverPersistentHeaderDelegate {
+  _FloatingTopBarDelegate({
+    required this.height,
+    required this.vsync,
+    required this.onShrinkChanged,
+    required this.child,
+  });
+
+  static final _snapConfig = FloatingHeaderSnapConfiguration(
+    curve: Curves.easeOut,
+    duration: const Duration(milliseconds: 200),
+  );
+
+  final double height;
+  @override
+  final TickerProvider vsync;
+  final ValueChanged<double> onShrinkChanged;
+  final Widget child;
+
+  @override
+  double get minExtent => 0;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  FloatingHeaderSnapConfiguration get snapConfiguration => _snapConfig;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final visibleHeight = (height - shrinkOffset).clamp(0.0, height);
+    final hidden = visibleHeight <= 0.5;
+    onShrinkChanged(shrinkOffset.clamp(0.0, height));
+    if (hidden) return const SizedBox.shrink();
+    return ColoredBox(
+      color: V5.gray50,
+      child: ClipRect(
+        child: SizedBox(
+          height: visibleHeight,
+          child: OverflowBox(
+            alignment: Alignment.bottomCenter,
+            minHeight: height,
+            maxHeight: height,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _FloatingTopBarDelegate oldDelegate) =>
+      height != oldDelegate.height ||
+      vsync != oldDelegate.vsync ||
+      child != oldDelegate.child;
+}
+
 class _CategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _CategoryHeaderDelegate({
     required this.height,
     required this.showBorder,
+    required this.hasScrolledUnder,
     required this.child,
   });
 
   final double height;
   final ValueListenable<bool> showBorder;
+  final bool Function() hasScrolledUnder;
   final Widget child;
 
   @override
@@ -207,10 +314,10 @@ class _CategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     return ValueListenableBuilder<bool>(
       valueListenable: showBorder,
-      builder: (_, bordered, content) => DecoratedBox(
+      builder: (_, _, content) => DecoratedBox(
         decoration: BoxDecoration(
           color: V5.gray50,
-          border: bordered || overlapsContent
+          border: hasScrolledUnder()
               ? const Border(bottom: BorderSide(color: V5.gray200))
               : null,
         ),
