@@ -29,6 +29,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       );
     }, transformer: restartable());
     on<_Login>((event, emit) async {
+      // 이미 로그인했으면 무시한다. 다시 로그인해도 `isSignedIn`은 같은 값을
+      // 내보내지 않으므로, loading에서 돌아오지 못한다. (#747)
+      if (state.hasUser) return;
       emit(const _Loading());
       try {
         await _repository.login();

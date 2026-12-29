@@ -24,7 +24,7 @@ import 'package:ziggle/gen/strings.g.dart';
 
 class _UserRepository implements UserRepository {
   @override
-  Stream<UserEntity?> get me => const Stream.empty();
+  Stream<MeResult> get me => const Stream.empty();
   @override
   Future<UserEntity?> refetchMe() async => null;
   @override

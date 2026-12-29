@@ -13,7 +13,7 @@ import 'package:ziggle/app/modules/user/domain/repositories/user_repository.dart
 class RestUserRepository implements UserRepository {
   final UserApi _api;
   final AuthRepository _authRepository;
-  final _subject = BehaviorSubject<UserModel?>();
+  final _subject = BehaviorSubject<MeResult>();
 
   static void dispose(UserRepository inst) {
     final instance = inst as RestUserRepository;
@@ -21,30 +21,33 @@ class RestUserRepository implements UserRepository {
   }
 
   RestUserRepository(this._api, this._authRepository) {
-    _authRepository.isSignedIn.listen((signedIn) async {
-      if (!signedIn) {
-        _subject.add(null);
-        return;
+    // 로그인 상태가 바뀌면 진행 중이던 조회 결과는 버린다. 이전 세션의 조회가
+    // 늦게 끝나서 지금 세션의 결과처럼 보이면 안 된다.
+    _authRepository.isSignedIn
+        .switchMap(
+          (signedIn) => signedIn
+              ? Stream.fromFuture(_fetch())
+              : Stream.value(const SignedOut()),
+        )
+        .listen(_subject.add);
+  }
+
+  /// 어떤 에러가 나든 결과를 돌려줘야 UserBloc이 initial에 갇히지 않는다.
+  Future<MeResult> _fetch() async {
+    try {
+      return Fetched(await _api.info());
+    } catch (e) {
+      // consent가 없다는 에러만 미동의 유저로 바꾼다.
+      if (_isConsentRequired(e)) {
+        const noConsent = UserModel(
+          email: 'noconsent',
+          name: 'noconsent',
+          uuid: 'noconsent',
+        );
+        return const Fetched(noConsent);
       }
-      try {
-        final user = await _api.info();
-        _subject.add(user);
-      } catch (e) {
-        // 여기로 왔다는 건 로그인은 됐는데, 에러가 떴다는 말임.
-        // 이때 에러가 consent가 없는 에러인 경우에만 예외 처리를 해줘야 함.
-        // 어떤 에러가 나든 반드시 emit 해야 UserBloc이 initial에 갇히지 않음.
-        if (_isConsentRequired(e)) {
-          const noConsent = UserModel(
-            email: 'noconsent',
-            name: 'noconsent',
-            uuid: 'noconsent',
-          );
-          _subject.add(noConsent);
-        } else {
-          _subject.add(null);
-        }
-      }
-    });
+      return const Fetched(null);
+    }
   }
 
   /// 응답 body가 Map이 아니거나 비어 있을 수 있으므로 방어적으로 확인한다.
@@ -57,16 +60,16 @@ class RestUserRepository implements UserRepository {
   }
 
   @override
-  Stream<UserModel?> get me => _subject.stream;
+  Stream<MeResult> get me => _subject.stream;
 
   @override
   Future<UserEntity?> refetchMe() async {
     try {
       final user = await _api.info();
-      _subject.add(user);
+      _subject.add(Fetched(user));
       return user;
     } catch (_) {
-      _subject.add(null);
+      _subject.add(const Fetched(null));
       return null;
     }
   }
