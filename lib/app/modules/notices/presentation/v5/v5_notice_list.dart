@@ -246,13 +246,13 @@ class _V5NoticeListState extends State<V5NoticeList> {
             if (!loading && !failed) cubit.load(tab, more: true);
           },
           slivers: [
+            ...widget.headerSlivers,
             V5SliverRefreshControl(
               onRefresh: () {
                 _emptyAutoLoads = 0;
                 return cubit.load(tab);
               },
             ),
-            ...widget.headerSlivers,
             if (loading)
               const SliverToBoxAdapter(
                 child: V5FeedSkeleton(

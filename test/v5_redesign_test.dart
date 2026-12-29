@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:ziggle/app/di/locator.dart';
 import 'package:ziggle/app/modules/common/presentation/extensions/date_time.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_experience_sheet.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_lottie.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_navigation_bar.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_survey_banner.dart';
@@ -64,6 +65,7 @@ class _FakeNoticeRepo extends Fake
   List<NoticeEntity> notices;
   int? totalOverride;
   int loadCalls = 0;
+  Completer<void>? nextLoadGate;
 
   @override
   Future<NoticeListEntity> getNotices({
@@ -76,6 +78,11 @@ class _FakeNoticeRepo extends Fake
     String? authorId,
   }) async {
     loadCalls++;
+    final gate = nextLoadGate;
+    if (gate != null) {
+      nextLoadGate = null;
+      await gate.future;
+    }
     final total = totalOverride ?? notices.length;
     if ((offset ?? 0) > 0) return NoticeListEntity(total: total, list: const []);
     return NoticeListEntity(total: total, list: notices);
@@ -1140,5 +1147,300 @@ void main() {
 
     expect(bannerRect.top - chipRect.bottom, closeTo(14, 1));
     expect(cardRect.top - bannerRect.bottom, closeTo(8, 1));
+  });
+
+  group('Feed pull-to-refresh below fixed header', () {
+    testWidgets('keeps logo and chips fixed while pulling, refreshing, scrolling during refresh, and completing', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final notices = List.generate(
+        10,
+        (i) => _makeNotice(id: i + 1, title: '피드 공지 $i'),
+      );
+      final repo = _FakeNoticeRepo(notices);
+      final cubit = V5FeedCubit(repo);
+      addTearDown(() => unawaited(cubit.close()));
+      await cubit.load(V5List.feed);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const V5FeedPage(),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final logo = find.bySemanticsLabel('zgl');
+      final chipBar = find.byType(SingleChildScrollView);
+      final firstCard = find.byType(V5NoticeCard).first;
+      final headerBox = find.ancestor(
+        of: chipBar,
+        matching: find.byType(DecoratedBox),
+      );
+      bool hasHairline() => tester
+          .widgetList<DecoratedBox>(headerBox)
+          .any(
+            (box) =>
+                box.decoration is BoxDecoration &&
+                (box.decoration as BoxDecoration).border ==
+                    const Border(bottom: BorderSide(color: V5.gray200)),
+          );
+
+      final initialLogoTop = tester.getTopLeft(logo).dy;
+      final initialChipTop = tester.getTopLeft(chipBar).dy;
+      final initialChipHeaderBottom = tester.getBottomLeft(headerBox.first).dy;
+      final initialFirstCardTop = tester.getTopLeft(firstCard).dy;
+
+      // Hold refresh in flight so we can inspect pulling, refreshing, and completion.
+      final gate = Completer<void>();
+      repo.nextLoadGate = gate;
+
+      // 1. Pulling past 96px trigger distance.
+      final pull = await tester.startGesture(const Offset(200, 300));
+      await pull.moveBy(const Offset(0, 20));
+      await pull.moveBy(const Offset(0, 140));
+      await pull.moveBy(const Offset(0, 140));
+      await tester.pump();
+
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(hasHairline(), isFalse);
+      final indicator = find.byType(V5LoadingIndicator);
+      expect(indicator, findsOneWidget);
+      expect(
+        tester.getTopLeft(indicator).dy,
+        greaterThanOrEqualTo(initialChipHeaderBottom),
+      );
+      expect(
+        tester.getTopLeft(firstCard).dy,
+        greaterThan(initialFirstCardTop),
+      );
+
+      // 2. Release -> settles into active refresh (height 56 below chips).
+      await pull.up();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(hasHairline(), isFalse);
+      expect(indicator, findsOneWidget);
+      expect(
+        tester.getTopLeft(indicator).dy,
+        greaterThanOrEqualTo(initialChipHeaderBottom),
+      );
+      expect(
+        tester.getTopLeft(firstCard).dy,
+        closeTo(initialFirstCardTop + 56, 1.0),
+      );
+
+      // 3. Scrolling down and back up while refresh is active stays smooth.
+      final feed = find.byType(CustomScrollView);
+      await tester.drag(feed, const Offset(0, -300));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(logo, findsNothing);
+      expect(tester.getTopLeft(chipBar).dy, closeTo(4, 1));
+      expect(hasHairline(), isTrue);
+
+      await tester.drag(feed, const Offset(0, 400));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(
+        tester.getTopLeft(firstCard).dy,
+        closeTo(initialFirstCardTop + 56, 1.0),
+      );
+
+      // 4. Refresh completes -> collapses without moving logo/chips or jumping.
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(indicator, findsNothing);
+      expect(tester.getTopLeft(firstCard).dy, closeTo(initialFirstCardTop, 0.5));
+      expect(hasHairline(), isFalse);
+    });
+
+    testWidgets('pull-to-refresh with survey banner keeps header fixed and pulls banner with notices', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      sl.registerSingleton<HiveSettingRepository>(_FakeSettings());
+      final surveyRepo = V5SurveyRepository.inMemory();
+      sl.registerSingleton<V5SurveyRepository>(surveyRepo);
+      await surveyRepo.recordPublishedNotice();
+
+      final notices = List.generate(
+        8,
+        (i) => _makeNotice(id: i + 1, title: '배너 피드 공지 $i'),
+      );
+      final repo = _FakeNoticeRepo(notices);
+      final cubit = V5FeedCubit(repo);
+      addTearDown(() => unawaited(cubit.close()));
+      await cubit.load(V5List.feed);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const V5FeedPage(),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final logo = find.bySemanticsLabel('zgl');
+      final chipBar = find.byType(SingleChildScrollView);
+      final headerBox = find.ancestor(
+        of: chipBar,
+        matching: find.byType(DecoratedBox),
+      );
+      final banner = find.byType(V5SurveyBanner);
+      final firstCard = find.byType(V5NoticeCard).first;
+
+      final initialLogoTop = tester.getTopLeft(logo).dy;
+      final initialChipTop = tester.getTopLeft(chipBar).dy;
+      final initialChipHeaderBottom = tester.getBottomLeft(headerBox.first).dy;
+      final initialBannerTop = tester.getTopLeft(banner).dy;
+      final initialFirstCardTop = tester.getTopLeft(firstCard).dy;
+
+      final gate = Completer<void>();
+      repo.nextLoadGate = gate;
+
+      // Pulling down: header stays fixed, indicator below chips, banner + card move together.
+      final pull = await tester.startGesture(const Offset(200, 350));
+      await pull.moveBy(const Offset(0, 20));
+      await pull.moveBy(const Offset(0, 140));
+      await pull.moveBy(const Offset(0, 140));
+      await tester.pump();
+
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      final indicator = find.byType(V5LoadingIndicator);
+      expect(indicator, findsOneWidget);
+      expect(
+        tester.getTopLeft(indicator).dy,
+        greaterThanOrEqualTo(initialChipHeaderBottom),
+      );
+      final pulledBannerTop = tester.getTopLeft(banner).dy;
+      final pulledFirstCardTop = tester.getTopLeft(firstCard).dy;
+      expect(pulledBannerTop, greaterThan(initialBannerTop));
+      expect(
+        pulledFirstCardTop - pulledBannerTop,
+        closeTo(initialFirstCardTop - initialBannerTop, 0.5),
+      );
+
+      // Refreshing at rest (56px): header fixed, indicator below chips, banner + card shifted by 56.
+      await pull.up();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(
+        tester.getTopLeft(indicator).dy,
+        greaterThanOrEqualTo(initialChipHeaderBottom),
+      );
+      expect(tester.getTopLeft(banner).dy, closeTo(initialBannerTop + 56, 1.0));
+      expect(
+        tester.getTopLeft(firstCard).dy,
+        closeTo(initialFirstCardTop + 56, 1.0),
+      );
+
+      // Complete refresh -> returns cleanly.
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(logo).dy, initialLogoTop);
+      expect(tester.getTopLeft(chipBar).dy, initialChipTop);
+      expect(indicator, findsNothing);
+      expect(tester.getTopLeft(banner).dy, closeTo(initialBannerTop, 0.5));
+      expect(tester.getTopLeft(firstCard).dy, closeTo(initialFirstCardTop, 0.5));
+    });
+
+    testWidgets('completing refresh while scrolled mid-feed does not jump visible notices or pop top bar', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final notices = List.generate(
+        15,
+        (i) => _makeNotice(id: i + 1, title: '중간 스크롤 공지 $i'),
+      );
+      final repo = _FakeNoticeRepo(notices);
+      final cubit = V5FeedCubit(repo);
+      addTearDown(() => unawaited(cubit.close()));
+      await cubit.load(V5List.feed);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const V5FeedPage(),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gate = Completer<void>();
+      repo.nextLoadGate = gate;
+
+      // Start pull-to-refresh.
+      final pull = await tester.startGesture(const Offset(200, 300));
+      await pull.moveBy(const Offset(0, 20));
+      await pull.moveBy(const Offset(0, 140));
+      await pull.moveBy(const Offset(0, 140));
+      await tester.pump();
+      await pull.up();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      // Scroll mid-feed while refresh is still running.
+      final feed = find.byType(CustomScrollView);
+      await tester.drag(feed, const Offset(0, -350));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final logo = find.bySemanticsLabel('zgl');
+      final chipBar = find.byType(SingleChildScrollView);
+      expect(logo, findsNothing);
+      expect(tester.getTopLeft(chipBar).dy, closeTo(4, 1));
+
+      // Anchor on a visible notice card mid-screen before completion.
+      final anchor = find.text('중간 스크롤 공지 3');
+      expect(anchor, findsOneWidget);
+      final anchorDyBefore = tester.getTopLeft(anchor).dy;
+
+      // Complete refresh while scrolled mid-feed -> card position & header stay steady.
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(logo, findsNothing);
+      expect(tester.getTopLeft(chipBar).dy, closeTo(4, 1));
+      expect(tester.getTopLeft(anchor).dy, closeTo(anchorDyBefore, 1.0));
+    });
   });
 }
