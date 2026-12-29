@@ -107,6 +107,7 @@ flutter:
     - assets/icons/
     - assets/icons/v5/
     - assets/images/
+    - assets/images/v5/
     - assets/images/v5/promo/
     - assets/images/v5_survey/
     - assets/fonts/TossFace/LICENSE
