@@ -564,79 +564,107 @@ class _CategoryChipBarState extends State<_CategoryChipBar> {
               ),
             ),
           ),
-          if (_canScrollLeft) ...[
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: _fadeWidth,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerRight,
-                      end: Alignment.centerLeft,
-                      stops: const [0.0, 0.6, 1.0],
-                      colors: [
-                        V5.gray50.withValues(alpha: 0),
-                        V5.gray50,
-                        V5.gray50,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+          _CategoryScrollHint(
+            visible: _canScrollLeft,
+            isLeft: true,
+            fadeWidth: _fadeWidth,
+            label: labels.a11y.scrollCategoriesLeft,
+            onTap: () => _scrollTo(0),
+          ),
+          _CategoryScrollHint(
+            visible: _canScrollRight,
+            isLeft: false,
+            fadeWidth: _fadeWidth,
+            label: labels.a11y.scrollCategoriesRight,
+            onTap: () => _scrollTo(
+              _scrollController.hasClients
+                  ? _scrollController.position.maxScrollExtent
+                  : 0,
             ),
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              child: _ScrollArrowButton(
-                label: labels.a11y.scrollCategoriesLeft,
-                flip: true,
-                onTap: () => _scrollTo(0),
-              ),
-            ),
-          ],
-          if (_canScrollRight) ...[
-            Positioned(
-              right: 0,
-              top: 0,
-              bottom: 0,
-              width: _fadeWidth,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      stops: const [0.0, 0.6, 1.0],
-                      colors: [
-                        V5.gray50.withValues(alpha: 0),
-                        V5.gray50,
-                        V5.gray50,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              top: 0,
-              bottom: 0,
-              child: _ScrollArrowButton(
-                label: labels.a11y.scrollCategoriesRight,
-                flip: false,
-                onTap: () => _scrollTo(
-                  _scrollController.hasClients
-                      ? _scrollController.position.maxScrollExtent
-                      : 0,
-                ),
-              ),
-            ),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _CategoryScrollHint extends StatelessWidget {
+  const _CategoryScrollHint({
+    required this.visible,
+    required this.isLeft,
+    required this.fadeWidth,
+    required this.label,
+    required this.onTap,
+  });
+
+  static const _fadeDuration = Duration(milliseconds: 200);
+
+  final bool visible;
+  final bool isLeft;
+  final double fadeWidth;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _fadeDuration;
+
+    return Positioned(
+      left: isLeft ? 0 : null,
+      right: isLeft ? null : 0,
+      top: 0,
+      bottom: 0,
+      width: fadeWidth,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: duration,
+          curve: Curves.easeOut,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: isLeft
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        end: isLeft
+                            ? Alignment.centerLeft
+                            : Alignment.centerRight,
+                        stops: const [0.0, 0.6, 1.0],
+                        colors: [
+                          V5.gray50.withValues(alpha: 0),
+                          V5.gray50,
+                          V5.gray50,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: isLeft ? 0 : null,
+                right: isLeft ? null : 0,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: !visible,
+                  child: _ScrollArrowButton(
+                    label: label,
+                    flip: isLeft,
+                    enabled: visible,
+                    onTap: onTap,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -728,11 +756,13 @@ class _ScrollArrowButton extends StatelessWidget {
   const _ScrollArrowButton({
     required this.label,
     required this.flip,
+    required this.enabled,
     required this.onTap,
   });
 
   final String label;
   final bool flip;
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
@@ -741,28 +771,30 @@ class _ScrollArrowButton extends StatelessWidget {
     if (flip) {
       icon = Transform.flip(flipX: true, child: icon);
     }
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: V5.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: V5.gray200),
-              ),
-              child: Center(child: icon),
+    final button = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Center(
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: V5.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: V5.gray200),
             ),
+            child: Center(child: icon),
           ),
         ),
       ),
+    );
+    if (!enabled) return button;
+    return Semantics(
+      button: true,
+      label: label,
+      child: button,
     );
   }
 }

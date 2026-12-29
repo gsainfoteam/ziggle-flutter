@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -635,6 +636,106 @@ void main() {
       await tester.pumpAndSettle();
       expect(leftArrow, findsNothing);
       expect(rightArrow, findsNothing);
+    });
+
+    testWidgets('scroll hint arrows fade over 200ms, block touch & semantics while fading out, and respect disableAnimations', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final repo = _FakeNoticeRepo([_makeNotice()]);
+      final cubit = V5FeedCubit(repo);
+      addTearDown(() => unawaited(cubit.close()));
+      await cubit.load(V5List.feed);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const V5FeedPage(),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rightArrowSemantics = find.bySemanticsLabel('다음 카테고리 보기');
+      final leftArrowSemantics = find.bySemanticsLabel('이전 카테고리 보기');
+
+      // AnimatedOpacity instances for left (0) and right (1) hints.
+      final opacities = find.byType(AnimatedOpacity);
+      expect(opacities, findsNWidgets(2));
+      expect(
+        tester.widget<AnimatedOpacity>(opacities.at(0)).duration,
+        const Duration(milliseconds: 200),
+      );
+      expect(
+        tester.widget<AnimatedOpacity>(opacities.at(1)).curve,
+        Curves.easeOut,
+      );
+
+      // Scroll chips to the end immediately -> right hint begins 200ms fade-out,
+      // left hint begins 200ms fade-in.
+      final chipScroll = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      chipScroll.controller!.jumpTo(
+        chipScroll.controller!.position.maxScrollExtent,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Mid-fade-out: right hint is excluded from semantics and touch immediately.
+      expect(rightArrowSemantics, findsNothing);
+      expect(leftArrowSemantics, findsOneWidget);
+      final rightRender = tester.renderObject<RenderAnimatedOpacity>(
+        opacities.at(1),
+      );
+      expect(rightRender.opacity.value, inExclusiveRange(0.0, 1.0));
+      // Right arrow widget subtree is not hit-testable while fading out;
+      // tapping the rightmost chip ('마감임박') underneath succeeds.
+      expect(
+        find.descendant(
+          of: opacities.at(1),
+          matching: find.byType(GestureDetector),
+        ).hitTestable(),
+        findsNothing,
+      );
+      await tester.tap(find.text('마감임박'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.category, NoticeType.deadline);
+      expect(rightRender.opacity.value, 0.0);
+
+      // With MediaQuery.disableAnimations = true, duration becomes Duration.zero
+      // and opacity switches immediately without intermediate frames.
+      await tester.pumpWidget(
+        _wrapApp(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(393, 852),
+              disableAnimations: true,
+            ),
+            child: const V5FeedPage(),
+          ),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final instantOpacities = find.byType(AnimatedOpacity);
+      expect(
+        tester.widget<AnimatedOpacity>(instantOpacities.at(0)).duration,
+        Duration.zero,
+      );
+      expect(
+        tester.widget<AnimatedOpacity>(instantOpacities.at(1)).duration,
+        Duration.zero,
+      );
     });
 
     testWidgets('scrolling collapses top bar, pins chips with bottom hairline, restores at top, and supports pull-to-refresh', (
