@@ -287,15 +287,42 @@ class _V5DetailContentState extends State<V5DetailContent> {
                       ),
                     ],
                   ),
-                  Text(
+                  Text.rich(
                     widget.isDraftPreview
-                        ? context.t.v5.compose.justNow
-                        : '${DateFormat('yyyy.MM.dd. HH:mm').format(notice.createdAt.toLocal())} · ${v5TimeAgo(context, notice.createdAt)}',
-                    style: V5.body14.copyWith(
-                      height: 20 / 14,
-                      color: V5.gray600,
-                      letterSpacing: 0,
-                    ),
+                        ? TextSpan(
+                            text: context.t.v5.compose.justNow,
+                            style: V5.label14Bold.copyWith(
+                              height: 20 / 14,
+                              color: V5.gray900,
+                              letterSpacing: 0,
+                            ),
+                          )
+                        : TextSpan(
+                            style: V5.body14.copyWith(
+                              height: 20 / 14,
+                              color: V5.gray600,
+                              letterSpacing: 0,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: DateFormat(
+                                  'yyyy.MM.dd. HH:mm',
+                                ).format(notice.createdAt.toLocal()),
+                              ),
+                              const TextSpan(
+                                text: ' · ',
+                                style: TextStyle(color: V5.gray400),
+                              ),
+                              TextSpan(
+                                text: v5TimeAgo(context, notice.createdAt),
+                                style: V5.label14Bold.copyWith(
+                                  height: 20 / 14,
+                                  color: V5.gray900,
+                                  letterSpacing: 0,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ],
               ),

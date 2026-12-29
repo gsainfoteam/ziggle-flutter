@@ -428,7 +428,25 @@ void main() {
       final expectedDate = DateFormat('yyyy.MM.dd. HH:mm').format(
         createdAt.toLocal(),
       );
-      expect(find.text('$expectedDate · 1주 전'), findsOneWidget);
+      final timestampFinder = find.text('$expectedDate · 1주 전');
+      expect(timestampFinder, findsOneWidget);
+      final timestampText = tester.widget<Text>(timestampFinder);
+      final rootSpan = timestampText.textSpan! as TextSpan;
+      expect(rootSpan.style?.fontWeight, FontWeight.w400);
+      expect(rootSpan.style?.fontSize, 14);
+      expect(rootSpan.style?.height, 20 / 14);
+      expect(rootSpan.style?.color, V5.gray600);
+      expect(rootSpan.style?.letterSpacing, 0);
+      final spans = rootSpan.children!.cast<TextSpan>();
+      expect(spans[0].text, expectedDate);
+      expect(spans[1].text, ' · ');
+      expect(spans[1].style?.color, V5.gray400);
+      expect(spans[2].text, '1주 전');
+      expect(spans[2].style?.fontWeight, FontWeight.w700);
+      expect(spans[2].style?.fontSize, 14);
+      expect(spans[2].style?.height, 20 / 14);
+      expect(spans[2].style?.color, V5.gray900);
+      expect(spans[2].style?.letterSpacing, 0);
       expect(find.byType(V5CategoryTag), findsOneWidget);
       expect(find.text('학사'), findsOneWidget);
       expect(find.text('#학사'), findsNothing);
@@ -473,7 +491,15 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('방금 전'), findsOneWidget);
+      final draftTimeFinder = find.text('방금 전');
+      expect(draftTimeFinder, findsOneWidget);
+      final draftSpan =
+          tester.widget<Text>(draftTimeFinder).textSpan! as TextSpan;
+      expect(draftSpan.style?.fontWeight, FontWeight.w700);
+      expect(draftSpan.style?.fontSize, 14);
+      expect(draftSpan.style?.height, 20 / 14);
+      expect(draftSpan.style?.color, V5.gray900);
+      expect(draftSpan.style?.letterSpacing, 0);
       expect(find.text(longTitle), findsOneWidget);
 
       // Open feed card preview sheet with long title -> card scrolls and Close stays visible.
@@ -533,7 +559,17 @@ void main() {
       final expectedDate = DateFormat('yyyy.MM.dd. HH:mm').format(
         originalDate.toLocal(),
       );
-      expect(find.text('$expectedDate · 2주 전'), findsOneWidget);
+      final editTimeFinder = find.text('$expectedDate · 2주 전');
+      expect(editTimeFinder, findsOneWidget);
+      final editRootSpan =
+          tester.widget<Text>(editTimeFinder).textSpan! as TextSpan;
+      expect(editRootSpan.style?.fontWeight, FontWeight.w400);
+      expect(editRootSpan.style?.color, V5.gray600);
+      final editSpans = editRootSpan.children!.cast<TextSpan>();
+      expect(editSpans[1].style?.color, V5.gray400);
+      expect(editSpans[2].text, '2주 전');
+      expect(editSpans[2].style?.fontWeight, FontWeight.w700);
+      expect(editSpans[2].style?.color, V5.gray900);
     });
   });
 
