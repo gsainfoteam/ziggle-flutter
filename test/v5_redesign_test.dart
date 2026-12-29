@@ -61,6 +61,7 @@ class _FakeNoticeRepo extends Fake
   _FakeNoticeRepo([this.notices = const []]);
 
   List<NoticeEntity> notices;
+  int? totalOverride;
   int loadCalls = 0;
 
   @override
@@ -74,8 +75,9 @@ class _FakeNoticeRepo extends Fake
     String? authorId,
   }) async {
     loadCalls++;
-    if ((offset ?? 0) > 0) return NoticeListEntity(total: notices.length, list: const []);
-    return NoticeListEntity(total: notices.length, list: notices);
+    final total = totalOverride ?? notices.length;
+    if ((offset ?? 0) > 0) return NoticeListEntity(total: total, list: const []);
+    return NoticeListEntity(total: total, list: notices);
   }
 
   @override
@@ -435,6 +437,9 @@ void main() {
     testWidgets('V5PreviewPage shows 방금 전 for new draft and real timestamp for edit preview, and long-title card preview sheet scrolls with Close visible', (
       tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       final repo = _FakeNoticeRepo();
       final userBloc = _StubUserBloc();
       addTearDown(() => unawaited(userBloc.close()));
@@ -448,6 +453,8 @@ void main() {
       final writeBloc = NoticeWriteBloc(repo, repo)
         ..add(NoticeWriteEvent.replaceDraft(draft));
       addTearDown(() => unawaited(writeBloc.close()));
+      await tester.pump();
+      expect(writeBloc.state.draft.titles[Language.ko], longTitle);
 
       // 1. New notice preview -> 방금 전 only
       await tester.pumpWidget(
@@ -466,14 +473,35 @@ void main() {
       );
       await tester.pump();
       expect(find.text('방금 전'), findsOneWidget);
+      expect(find.text(longTitle), findsOneWidget);
 
-      // Open feed card preview sheet with long title -> Close button stays onscreen & tappable.
+      // Open feed card preview sheet with long title -> card scrolls and Close stays visible.
       await tester.tap(find.text('피드 카드'));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(V5NoticeCard),
+          matching: find.text(longTitle),
+        ),
+        findsOneWidget,
+      );
+      final cardScroll = tester.widget<SingleChildScrollView>(
+        find.ancestor(
+          of: find.byType(V5NoticeCard),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      final cardScrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byWidget(cardScroll),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(cardScrollable.position.maxScrollExtent, greaterThan(0));
       final closeFinder = find.text('닫기');
       expect(closeFinder, findsOneWidget);
       final closeRect = tester.getRect(closeFinder);
-      expect(closeRect.bottom, lessThanOrEqualTo(600));
+      expect(closeRect.bottom, lessThanOrEqualTo(568));
       await tester.tap(closeFinder);
       await tester.pumpAndSettle();
 
@@ -673,6 +701,61 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.loadCalls, greaterThan(callsBefore));
     });
+
+    testWidgets('widening viewport so chips fit does not trigger extra feed load-more, and narrowing reveals selected chip', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final notices = List.generate(
+        10,
+        (i) => _makeNotice(id: i + 1, title: '피드 공지 $i'),
+      );
+      final repo = _FakeNoticeRepo(notices)..totalOverride = 20;
+      final cubit = V5FeedCubit(repo);
+      addTearDown(() => unawaited(cubit.close()));
+      await cubit.load(V5List.feed);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const V5FeedPage(),
+          providers: [
+            BlocProvider<V5FeedCubit>.value(value: cubit),
+            BlocProvider<ShareCubit>(create: (_) => ShareCubit(repo)),
+            BlocProvider<UserBloc>(create: (_) => _StubUserBloc()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Widen viewport so horizontal chip bar maxScrollExtent becomes 0.
+      final callsBeforeWiden = repo.loadCalls;
+      await tester.binding.setSurfaceSize(const Size(900, 568));
+      await tester.pumpAndSettle();
+      expect(repo.loadCalls, callsBeforeWiden);
+
+      // Select '마감임박' on wide screen (offset 0), then narrow to 320px ->
+      // chip bar reveals '마감임박' automatically after layout narrows.
+      final chipBar = find.byType(SingleChildScrollView);
+      await tester.tap(
+        find.descendant(of: chipBar, matching: find.text('마감임박')),
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      await tester.pumpAndSettle();
+      final chipScroll = tester.widget<SingleChildScrollView>(chipBar);
+      expect(chipScroll.controller!.offset, greaterThan(0));
+      final selectedChipRect = tester.getRect(
+        find.descendant(of: chipBar, matching: find.text('마감임박')),
+      );
+      expect(selectedChipRect.right, lessThanOrEqualTo(320));
+
+      // Manual horizontal scroll without dimension change is preserved.
+      chipScroll.controller!.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(chipScroll.controller!.offset, closeTo(0, 0.5));
+    });
   });
 
   group('No overflow on 320x568 @ 1.5x text scale in en and ru', () {
@@ -778,25 +861,46 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(393, 852));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final home = Platform.environment['HOME'] ?? '';
-      final pretendardPaths = [
-        '$home/Library/Fonts/Pretendard-Regular.otf',
-        '$home/Library/Fonts/Pretendard-Medium.otf',
-        '$home/Library/Fonts/Pretendard-SemiBold.otf',
-        '$home/Library/Fonts/Pretendard-Bold.otf',
-      ];
-      final hasRealFonts = pretendardPaths.every((p) => File(p).existsSync());
-      if (hasRealFonts) {
-        await tester.runAsync(() async {
-          final loader = FontLoader('Pretendard');
+      await tester.runAsync(() async {
+        final home = Platform.environment['HOME'] ?? '';
+        final pretendardPaths = [
+          '$home/Library/Fonts/Pretendard-Regular.otf',
+          '$home/Library/Fonts/Pretendard-Medium.otf',
+          '$home/Library/Fonts/Pretendard-SemiBold.otf',
+          '$home/Library/Fonts/Pretendard-Bold.otf',
+        ];
+        final loader = FontLoader('Pretendard');
+        var loaded = 0;
+        if (pretendardPaths.every((p) => File(p).existsSync())) {
           for (final p in pretendardPaths) {
             loader.addFont(
               Future.value(ByteData.sublistView(await File(p).readAsBytes())),
             );
+            loaded++;
           }
-          await loader.load();
-        });
-      }
+        } else {
+          final dartDir = File(Platform.resolvedExecutable).parent.path;
+          final fallbackPaths = [
+            'assets/fonts/BithumbGothic/BithumbGothic-Basic.otf',
+            '$dartDir/../../../artifacts/material_fonts/Roboto-Regular.ttf',
+            '$dartDir/../../../artifacts/material_fonts/Roboto-Medium.ttf',
+            '$dartDir/../../../artifacts/material_fonts/Roboto-Bold.ttf',
+          ];
+          for (final p in fallbackPaths) {
+            final file = File(p);
+            if (file.existsSync()) {
+              loader.addFont(
+                Future.value(ByteData.sublistView(await file.readAsBytes())),
+              );
+              loaded++;
+            }
+          }
+        }
+        if (loaded == 0) {
+          throw StateError('No font fixture could be loaded for overlap test.');
+        }
+        await loader.load();
+      });
 
       for (final locale in AppLocale.values) {
         await tester.runAsync(() => LocaleSettings.setLocale(locale));
@@ -811,14 +915,12 @@ void main() {
           matching: find.byType(DecoratedBox),
         );
         final pillRect = tester.getRect(navPillFinder.first);
-        if (hasRealFonts) {
-          expect(
-            cardRect.bottom,
-            lessThanOrEqualTo(pillRect.top),
-            reason:
-                'Card (${cardRect.bottom}) overlapped nav bar pill (${pillRect.top}) in ${locale.languageCode}',
-          );
-        }
+        expect(
+          cardRect.bottom,
+          lessThanOrEqualTo(pillRect.top),
+          reason:
+              'Card (${cardRect.bottom}) overlapped nav bar pill (${pillRect.top}) in ${locale.languageCode}',
+        );
         expect(tester.takeException(), isNull);
       }
     });

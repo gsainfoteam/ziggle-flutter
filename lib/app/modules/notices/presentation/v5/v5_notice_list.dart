@@ -227,7 +227,9 @@ class _V5NoticeListState extends State<V5NoticeList> {
     if (hasHeaderSlivers) {
       return NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) {
-          if (!loading &&
+          if (notification.depth == 0 &&
+              notification.metrics.axis == Axis.vertical &&
+              !loading &&
               !failed &&
               notification.metrics.maxScrollExtent == 0 &&
               state.notices.isNotEmpty) {
@@ -281,7 +283,9 @@ class _V5NoticeListState extends State<V5NoticeList> {
               key: const ValueKey('content'),
               onNotification: (notification) {
                 // Removing bookmarks can leave a page too short to scroll.
-                if (!failed &&
+                if (notification.depth == 0 &&
+                    notification.metrics.axis == Axis.vertical &&
+                    !failed &&
                     notification.metrics.maxScrollExtent == 0 &&
                     state.notices.isNotEmpty) {
                   cubit.load(tab, more: true);

@@ -270,6 +270,9 @@ class _CategoryChipBarState extends State<_CategoryChipBar> {
   bool _canScrollLeft = false;
   bool _canScrollRight = false;
   bool _metricsCheckScheduled = false;
+  bool _ensureSelectedPending = false;
+  double? _lastViewportWidth;
+  double? _lastMaxScrollExtent;
 
   @override
   void initState() {
@@ -301,25 +304,37 @@ class _CategoryChipBarState extends State<_CategoryChipBar> {
   }
 
   void _scheduleMetricsSync({bool ensureSelected = false}) {
+    _ensureSelectedPending = _ensureSelectedPending || ensureSelected;
     if (_metricsCheckScheduled) return;
     _metricsCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _metricsCheckScheduled = false;
+      final shouldEnsure = _ensureSelectedPending;
+      _ensureSelectedPending = false;
       if (!mounted) return;
-      _syncEdges();
-      if (ensureSelected) {
+      final dimensionsChanged = _syncEdges();
+      if (shouldEnsure || dimensionsChanged) {
         ensureVisible(widget.category, animate: false);
       }
     });
   }
 
-  void _syncEdges() {
-    if (!_scrollController.hasClients) return;
+  bool _syncEdges() {
+    if (!_scrollController.hasClients) return false;
     final position = _scrollController.position;
     if (!position.hasContentDimensions || !position.hasViewportDimension) {
-      return;
+      return false;
     }
+    final viewport = position.viewportDimension;
     final maxExtent = position.maxScrollExtent;
+    final changed =
+        (_lastViewportWidth != null &&
+            (viewport - _lastViewportWidth!).abs() > 0.5) ||
+        (_lastMaxScrollExtent != null &&
+            (maxExtent - _lastMaxScrollExtent!).abs() > 0.5);
+    _lastViewportWidth = viewport;
+    _lastMaxScrollExtent = maxExtent;
+
     final pixels = position.pixels;
     final left = maxExtent > 0.5 && pixels > 0.5;
     final right = maxExtent > 0.5 && pixels < maxExtent - 0.5;
@@ -329,6 +344,7 @@ class _CategoryChipBarState extends State<_CategoryChipBar> {
         _canScrollRight = right;
       });
     }
+    return changed;
   }
 
   void _scrollTo(double target, {bool animate = true}) {
@@ -415,7 +431,7 @@ class _CategoryChipBarState extends State<_CategoryChipBar> {
           NotificationListener<ScrollMetricsNotification>(
             onNotification: (_) {
               _scheduleMetricsSync();
-              return false;
+              return true;
             },
             child: SingleChildScrollView(
               controller: _scrollController,
