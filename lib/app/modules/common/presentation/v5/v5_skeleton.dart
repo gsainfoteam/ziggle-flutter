@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import 'v5_style.dart';
@@ -115,17 +117,26 @@ class V5SkeletonBox extends StatelessWidget {
 }
 
 class V5FeedSkeleton extends StatelessWidget {
-  const V5FeedSkeleton({super.key, this.bookmarks = false});
+  const V5FeedSkeleton({
+    super.key,
+    this.bookmarks = false,
+    this.topPadding,
+    this.shrinkWrap = false,
+  });
 
   final bool bookmarks;
+  final double? topPadding;
+  final bool shrinkWrap;
 
   @override
   Widget build(BuildContext context) => V5Shimmer(
     child: ListView.separated(
+      shrinkWrap: shrinkWrap,
+      primary: false,
       physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         16,
-        bookmarks ? 8 : 9,
+        topPadding ?? (bookmarks ? 8 : 0),
         16,
         MediaQuery.paddingOf(context).bottom + 12,
       ),
@@ -145,62 +156,85 @@ class _FeedCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: V5.card,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: 10,
         children: [
-          const Row(
+          Row(
+            spacing: 8,
             children: [
-              V5SkeletonBox(width: 96, height: 18, radius: 5),
-              Spacer(),
-              V5SkeletonBox(width: 55, height: 24, radius: 5),
+              const V5SkeletonBox(width: 39, height: 24, radius: 7),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 84),
+                    child: const V5SkeletonBox(
+                      width: double.infinity,
+                      height: 16,
+                      radius: 5,
+                    ),
+                  ),
+                ),
+              ),
+              const V5SkeletonBox(width: 55, height: 24, radius: 5),
             ],
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: withPhotos ? 12 : 6,
+            spacing: 6,
             children: [
-              const V5SkeletonBox(width: 220, height: 22, radius: 6),
-              if (withPhotos)
-                const Row(
-                  spacing: 4,
-                  children: [
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: V5SkeletonBox(radius: 4),
-                      ),
-                    ),
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: V5SkeletonBox(radius: 4),
-                      ),
-                    ),
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: V5SkeletonBox(radius: 4),
-                      ),
-                    ),
-                  ],
-                )
-              else ...[
-                const V5SkeletonBox(height: 14, radius: 4),
-                const FractionallySizedBox(
-                  widthFactor: 0.72,
-                  child: V5SkeletonBox(height: 14, radius: 4),
+              const V5SkeletonBox(width: double.infinity, height: 20, radius: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 196),
+                child: const V5SkeletonBox(
+                  width: double.infinity,
+                  height: 20,
+                  radius: 6,
                 ),
-              ],
+              ),
             ],
           ),
+          if (withPhotos)
+            LayoutBuilder(
+              builder: (_, constraints) {
+                final size = max(
+                  0.0,
+                  min(105.0, (constraints.maxWidth - 14) / 3),
+                );
+                return Row(
+                  spacing: 7,
+                  children: [
+                    V5SkeletonBox(width: size, height: size, radius: 10),
+                    V5SkeletonBox(width: size, height: size, radius: 10),
+                    V5SkeletonBox(width: size, height: size, radius: 10),
+                  ],
+                );
+              },
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 7,
+              children: [
+                const V5SkeletonBox(width: double.infinity, height: 14, radius: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 236),
+                  child: const V5SkeletonBox(
+                    width: double.infinity,
+                    height: 14,
+                    radius: 4,
+                  ),
+                ),
+              ],
+            ),
           const Row(
             children: [
-              V5SkeletonBox(width: 52, height: 24, radius: 6),
+              V5SkeletonBox(width: 52, height: 28, radius: 6),
               Spacer(),
               V5SkeletonBox(width: 24, height: 24, radius: 6),
-              SizedBox(width: 24),
+              SizedBox(width: 12),
               V5SkeletonBox(width: 24, height: 24, radius: 6),
             ],
           ),
@@ -229,11 +263,29 @@ class V5SearchSkeleton extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 6,
           children: [
+            Row(
+              spacing: 8,
+              children: [
+                const V5SkeletonBox(width: 39, height: 24, radius: 7),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: const V5SkeletonBox(
+                        width: double.infinity,
+                        height: 14,
+                        radius: 4,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             FractionallySizedBox(
               widthFactor: index.isEven ? 0.78 : 0.62,
               child: const V5SkeletonBox(height: 18, radius: 5),
             ),
-            const V5SkeletonBox(width: 120, height: 14, radius: 4),
           ],
         ),
       ),
