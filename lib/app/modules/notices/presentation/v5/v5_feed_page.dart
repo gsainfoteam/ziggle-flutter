@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
@@ -60,12 +61,31 @@ class V5FeedPage extends StatefulWidget {
 }
 
 class _V5FeedPageState extends State<V5FeedPage> {
+  static const _topBarHeight = 50.0;
+
   final _feedController = ScrollController();
+  final _pinnedBorder = ValueNotifier<bool>(false);
   final _chipBarKey = GlobalKey<_CategoryChipBarState>();
 
   @override
+  void initState() {
+    super.initState();
+    _feedController.addListener(_syncPinnedBorder);
+  }
+
+  void _syncPinnedBorder() {
+    final pinned =
+        _feedController.hasClients && _feedController.offset >= _topBarHeight;
+    if (_pinnedBorder.value != pinned) {
+      _pinnedBorder.value = pinned;
+    }
+  }
+
+  @override
   void dispose() {
+    _feedController.removeListener(_syncPinnedBorder);
     _feedController.dispose();
+    _pinnedBorder.dispose();
     super.dispose();
   }
 
@@ -141,6 +161,7 @@ class _V5FeedPageState extends State<V5FeedPage> {
                 pinned: true,
                 delegate: _CategoryHeaderDelegate(
                   height: headerHeight,
+                  showBorder: _pinnedBorder,
                   child: _CategoryChipBar(
                     key: _chipBarKey,
                     category: category,
@@ -162,9 +183,14 @@ class _V5FeedPageState extends State<V5FeedPage> {
 }
 
 class _CategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _CategoryHeaderDelegate({required this.height, required this.child});
+  const _CategoryHeaderDelegate({
+    required this.height,
+    required this.showBorder,
+    required this.child,
+  });
 
   final double height;
+  final ValueListenable<bool> showBorder;
   final Widget child;
 
   @override
@@ -179,12 +205,16 @@ class _CategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: V5.gray50,
-        border: overlapsContent
-            ? const Border(bottom: BorderSide(color: V5.gray200))
-            : null,
+    return ValueListenableBuilder<bool>(
+      valueListenable: showBorder,
+      builder: (_, bordered, content) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: V5.gray50,
+          border: bordered || overlapsContent
+              ? const Border(bottom: BorderSide(color: V5.gray200))
+              : null,
+        ),
+        child: content,
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 10),
@@ -195,7 +225,9 @@ class _CategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _CategoryHeaderDelegate oldDelegate) =>
-      height != oldDelegate.height || child != oldDelegate.child;
+      height != oldDelegate.height ||
+      showBorder != oldDelegate.showBorder ||
+      child != oldDelegate.child;
 }
 
 class _CategoryChipBar extends StatefulWidget {
