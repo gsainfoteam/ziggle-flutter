@@ -123,6 +123,13 @@ class V5DetailActions extends StatelessWidget {
             selected: liked,
             excludeSemantics: true,
             child: ZigglePressable(
+              onTapDown: !liked
+                  ? () {
+                      if (UserBloc.userOrNull(context) != null) {
+                        V5Haptics.prepareFlame();
+                      }
+                    }
+                  : null,
               onPressed: () => _react(context, NoticeReaction.like),
               behavior: HitTestBehavior.opaque,
               haptic: false,

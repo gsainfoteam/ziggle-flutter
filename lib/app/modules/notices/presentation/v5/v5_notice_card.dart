@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ziggle/app/modules/common/presentation/utils/cover_resize_image.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_flame_icon.dart';
+import 'package:ziggle/app/modules/common/presentation/v5/v5_haptics.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_skeleton.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_style.dart';
 import 'package:ziggle/app/modules/common/presentation/v5/v5_time_ago.dart';
@@ -125,6 +126,9 @@ class V5NoticeCard extends StatelessWidget {
                     label: context.t.v5.fire,
                     selected: liked,
                     child: GestureDetector(
+                      onTapDown: !liked && onLike != null
+                          ? (_) => V5Haptics.prepareFlame()
+                          : null,
                       onTap: onLike,
                       behavior: HitTestBehavior.opaque,
                       child: ConstrainedBox(

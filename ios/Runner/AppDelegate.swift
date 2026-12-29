@@ -16,6 +16,9 @@ import app_links
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NativeTabBarOverlayPlugin") {
       NativeTabBarOverlayPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FlameHapticsPlugin") {
+      FlameHapticsPlugin.register(with: registrar)
+    }
 
     // Stop propagating a URL to other plugins once app_links has handled it.
     AppLinks.shared.defaultUrlHandling = .availability
